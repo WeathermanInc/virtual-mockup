@@ -91,7 +91,6 @@ _FONT_DIR = next((p for p in _FONT_CANDIDATES if (p / "LiberationSans-Regular.tt
 # Official page numbers (1-based) used for each style.
 STYLE_PAGES: dict[str, list[int]] = {
     "walk": [1],
-    "stick": [1],
     "trek": [1],
     "travel": [1],
     "collapsible": [1],
@@ -104,6 +103,19 @@ STYLE_PAGES: dict[str, list[int]] = {
     "stride_pullover_poncho": [1],
     "upf_hooded_sun_shirt": [1],
     "bamboo_sun_shirt": [1],
+}
+
+# Stick-layout peers that need product-aware Front / closed lifestyle geometry
+# (Walk plate photography is the wide curved silhouette; Travel / Kids differ).
+UMBRELLA_GEOMETRY_OVERRIDE: dict[str, dict[str, tuple[float, float, float, float]]] = {
+    "travel": {
+        "front": (360.0, 380.0, 720.0, 780.0),
+        "closed": (300.0, 1280.0, 1050.0, 380.0),
+    },
+    "kids": {
+        "front": (360.0, 380.0, 720.0, 780.0),
+        "closed": (300.0, 1280.0, 1050.0, 380.0),
+    },
 }
 
 PAGE_TITLES: dict[int, str] = {
@@ -3091,8 +3103,23 @@ class WorksheetExporter:
                             for cov in slot.get("extra_covers") or []:
                                 if cov:
                                     self._inpaint_cover(page, cov)
+            # Light umbrella fabrics: pale/inpaint heal treats white canopy as paper
+            # and leaves Proper / weatherman bevels. Force-fill sample covers.
+            if family == "umbrella":
+                self._wipe_umbrella_sample_marks(page, spec, fabric)
+            geometry_key = self._umbrella_geometry_key(job) if family == "umbrella" else None
+            skip_lifestyle_stamp = False
+            if geometry_key:
+                self._overlay_umbrella_product_geometry(
+                    page, job, mark, product_key=geometry_key
+                )
+                skip_lifestyle_stamp = True
             if mark is not None:
                 for slot in spec["logos"]:
+                    erase = str(slot.get("erase") or "")
+                    if skip_lifestyle_stamp and erase in {"photo", "sleeve"}:
+                        # Client mark already composited into synthetic lifestyle.
+                        continue
                     self._stamp_logo(page, slot, mark, fabric, erase=False)
             self._stamp_colors(page, spec, job)
             self._stamp_header(page, spec, job)
@@ -3108,6 +3135,96 @@ class WorksheetExporter:
             print("Exporter Error:", traceback.format_exc(), flush=True)
             return base
 
+    @staticmethod
+    def _umbrella_geometry_key(job: JobSpec) -> str | None:
+        """First selected style that needs synthetic Front / closed lifestyle geometry."""
+        for key in job.product_keys:
+            if key in UMBRELLA_GEOMETRY_OVERRIDE and style_family(key) == "umbrella":
+                return key
+        return None
+
+    @staticmethod
+    def _is_light_fabric(fabric: tuple[int, int, int]) -> bool:
+        return (fabric[0] + fabric[1] + fabric[2]) / 3.0 >= 200.0
+
+    def _wipe_umbrella_sample_marks(
+        self,
+        page: PILImage.Image,
+        spec: dict,
+        fabric: tuple[int, int, int],
+    ) -> None:
+        """Force-clear baked Proper / weatherman sample marks on light fabrics.
+
+        Pale inpaint / row-heal treat white canopy and sleeve as page paper, so
+        embossed Proper outlines survive Golf Essential White and similar fills.
+        """
+        if not self._is_light_fabric(fabric):
+            return
+        for slot in spec.get("logos") or []:
+            erase = str(slot.get("erase") or "")
+            if erase not in {"photo", "sleeve", "ink", "flat"}:
+                continue
+            cover = slot.get("cover") or slot.get("box")
+            if not cover:
+                continue
+            if erase == "flat":
+                poly = slot.get("panel_poly")
+                if poly and len(poly) >= 3:
+                    self._fill_polygon(page, poly, fabric)
+                else:
+                    self._fill_cover(page, cover, fabric)
+            else:
+                self._fill_cover(page, cover, fabric)
+
+    def _overlay_umbrella_product_geometry(
+        self,
+        page: PILImage.Image,
+        job: JobSpec,
+        mark: PILImage.Image | None,
+        *,
+        product_key: str,
+    ) -> None:
+        """Replace Walk-plate Front / closed photos with Travel or Kids silhouette."""
+        boxes = UMBRELLA_GEOMETRY_OVERRIDE.get(product_key) or {}
+        front_box = boxes.get("front")
+        closed_box = boxes.get("closed")
+        if not front_box and not closed_box:
+            return
+        fabric = job.fabric_rgb
+        n = int((product_specs().get(product_key) or {}).get("canopy_panels") or 8)
+        panels = job.logo_panels(n)
+        mode = job.resolved_knockout()
+
+        if front_box:
+            fx, fy, fw, fh = _pts(front_box)
+            self._fill_cover(page, front_box, (255, 255, 255))
+            front = self.renderer.render_front_view(
+                product_key,
+                fabric,
+                mark,
+                panels,
+                mode,
+                size=(max(200, fw), max(200, fh)),
+            )
+            # Center the synthetic canopy in the wiped Front View frame.
+            px = fx + (fw - front.width) // 2
+            py = fy + (fh - front.height) // 2
+            page.paste(front, (px, py), front)
+
+        if closed_box:
+            cx, cy, cw, ch = _pts(closed_box)
+            self._fill_cover(page, closed_box, (255, 255, 255))
+            closed = self.renderer.render_closed_horizontal(
+                product_key,
+                fabric,
+                mark,
+                knockout=mode,
+                size=(max(200, cw), max(120, ch)),
+            )
+            px = cx + (cw - closed.width) // 2
+            py = cy + (ch - closed.height) // 2
+            page.paste(closed, (px, py), closed)
+
     def _erase_slot(
         self,
         page: PILImage.Image,
@@ -3118,6 +3235,10 @@ class WorksheetExporter:
         erase = str(slot.get("erase") or "ink")
         cover = slot.get("cover") or slot.get("box")
         if not cover or erase in {"none", ""}:
+            return
+        # Light fabrics: pale detectors cannot see Proper bevels — solid wipe.
+        if erase in {"photo", "sleeve", "ink"} and self._is_light_fabric(fabric):
+            self._fill_cover(page, cover, fabric)
             return
         if erase == "photo":
             self._inpaint_cover(page, cover)
@@ -3133,7 +3254,10 @@ class WorksheetExporter:
             if poly and len(poly) >= 3:
                 self._fill_polygon(page, poly, fabric)
             else:
-                self._heal_flat_panel_stamp(page, cover, fabric)
+                if self._is_light_fabric(fabric):
+                    self._fill_cover(page, cover, fabric)
+                else:
+                    self._heal_flat_panel_stamp(page, cover, fabric)
         elif erase == "block":
             self._fill_cover(page, cover, fabric)
         elif erase == "artwork":

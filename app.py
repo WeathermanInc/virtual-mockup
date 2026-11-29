@@ -38,7 +38,7 @@ PANEL_OPTIONS = [
     "All-over 8 Panel",
 ]
 
-STAMP_VERSION = 159
+STAMP_VERSION = 160
 # Widget key namespace — bump to force a blank ticket on existing Cloud sessions.
 FORM_KEY = "blank3"
 FAMILY_OPTIONS = ["Umbrella", "Backpack", "Hat", "Poncho", "Sun Shirt"]
@@ -1213,7 +1213,7 @@ def _run_app() -> None:
         )
     else:
         st.caption(
-            "Catalog: Walk · Stick · Golf Essential / 62 / 68 · Trek · Travel · Collapsible · Kids · "
+            "Catalog: Walk · Golf Essential / 62 / 68 · Trek · Travel · Collapsible · Kids · "
             "Venture Dry Pack · Trek All-Weather Hat · Stride Pullover Poncho. "
             "Artwork bound 21.6 × 10 cm (Walk/Golf). Logos: SVG, AI, CDR, PDF, EPS."
         )

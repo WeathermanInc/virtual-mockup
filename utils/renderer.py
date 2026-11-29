@@ -914,25 +914,45 @@ class MockupRenderer:
         w, h = size
         canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(canvas)
-        cx, cy = w / 2, h * 0.36
-        rx, ry = w * 0.40, h * 0.30
-        n = int(PRODUCT_CATALOG[product_key]["canopy_panels"])
+        spec = PRODUCT_CATALOG[product_key]
+        # Product-aware canopy silhouette (Walk plate = wide curve; Travel compact;
+        # Kids = shorter dome + hook handle per weatherman.com SKU photography).
+        if product_key == "travel":
+            cx, cy = w / 2, h * 0.34
+            rx, ry = w * 0.34, h * 0.22  # flatter, compact travel canopy
+            shaft_bot_frac = 0.72
+        elif product_key == "kids":
+            cx, cy = w / 2, h * 0.34
+            rx, ry = w * 0.32, h * 0.28  # taller dome relative to width
+            shaft_bot_frac = 0.74
+        else:
+            cx, cy = w / 2, h * 0.36
+            rx, ry = w * 0.40, h * 0.30
+            shaft_bot_frac = 0.78
+        n = int(spec["canopy_panels"])
 
         canopy = Image.fromarray(self._canopy_array(w, h, cx, cy, rx, ry, fabric_rgb, n))
         canvas = Image.alpha_composite(canvas, canopy)
 
-        # rim + ferrule (light piping matches the official Walk front view)
+        # rim + ferrule (reflective piping on Travel / Kids / Walk-like fronts)
         draw = ImageDraw.Draw(canvas)
-        piping = (236, 236, 232, 255) if sum(fabric_rgb) < 140 else shade_color(fabric_rgb, 0.45) + (255,)
+        reflective = bool(spec.get("reflective_trim")) or product_key in {"travel", "kids"}
+        if reflective:
+            piping = (214, 214, 210, 255)
+            pipe_w = max(4, w // 160)
+        else:
+            piping = (236, 236, 232, 255) if sum(fabric_rgb) < 140 else shade_color(fabric_rgb, 0.45) + (255,)
+            pipe_w = max(3, w // 220)
         draw.ellipse(
             (cx - rx, cy - ry, cx + rx, cy + ry),
             outline=piping,
-            width=max(3, w // 220),
+            width=pipe_w,
         )
         ferrule_r = max(6, int(min(rx, ry) * 0.04))
+        ferrule_fill = (48, 48, 50, 255) if product_key == "travel" else (210, 210, 210, 255)
         draw.ellipse(
             (cx - ferrule_r, cy - ferrule_r, cx + ferrule_r, cy + ferrule_r),
-            fill=(210, 210, 210, 255),
+            fill=ferrule_fill,
             outline=(120, 120, 120, 255),
         )
 
@@ -946,17 +966,50 @@ class MockupRenderer:
         # shaft + handle
         shaft_x = int(cx)
         shaft_top = int(cy + ry * 0.15)
-        shaft_bot = int(h * 0.78)
+        shaft_bot = int(h * shaft_bot_frac)
         draw = ImageDraw.Draw(canvas)
-        draw.line((shaft_x, shaft_top, shaft_x, shaft_bot), fill=(90, 90, 90, 255), width=max(4, w // 140))
-        handle_color = (40, 32, 28, 255) if product_key == "golf_essential" else (28, 28, 32, 255)
-        hw = max(18, w // 28)
-        hh = max(28, h // 22)
-        draw.rounded_rectangle(
-            (shaft_x - hw // 2, shaft_bot - 8, shaft_x + hw // 2, shaft_bot + hh),
-            radius=hw // 3,
-            fill=handle_color,
-        )
+        shaft_w = max(3, w // 160) if product_key in {"travel", "kids"} else max(4, w // 140)
+        shaft_color = (40, 40, 44, 255) if product_key == "travel" else (90, 90, 90, 255)
+        draw.line((shaft_x, shaft_top, shaft_x, shaft_bot), fill=shaft_color, width=shaft_w)
+        handle_style = str(spec.get("handle_style") or "")
+        if product_key == "kids" or handle_style == "hook":
+            # J-hook kids handle (STEELBLUE-KIDS-UMBRELLA-FRONT): stem then left-open C.
+            hook = (200, 200, 204, 255)
+            thick = max(5, w // 90)
+            stem_end = shaft_bot + int(h * 0.08)
+            draw.line(
+                (shaft_x, shaft_bot - 4, shaft_x, stem_end),
+                fill=hook,
+                width=thick,
+            )
+            # Arc opens left (classic crook), curve sits under the stem.
+            hook_r = max(16, w // 30)
+            arc_box = (
+                shaft_x - hook_r,
+                stem_end - int(h * 0.01),
+                shaft_x + hook_r,
+                stem_end + int(h * 0.12),
+            )
+            draw.arc(arc_box, start=270, end=90, fill=hook, width=thick)
+        else:
+            handle_color = (40, 32, 28, 255) if "golf" in product_key else (28, 28, 32, 255)
+            hw = max(14, w // 32) if product_key == "travel" else max(18, w // 28)
+            hh = max(22, h // 28) if product_key == "travel" else max(28, h // 22)
+            draw.rounded_rectangle(
+                (shaft_x - hw // 2, shaft_bot - 8, shaft_x + hw // 2, shaft_bot + hh),
+                radius=hw // 3,
+                fill=handle_color,
+            )
+            if product_key == "travel":
+                # Wrist strap loop under the compact automatic grip.
+                strap = (36, 36, 40, 255)
+                sx0 = shaft_x - max(6, w // 80)
+                sy0 = shaft_bot + hh - 2
+                draw.ellipse(
+                    (sx0, sy0, sx0 + max(14, w // 40), sy0 + max(18, h // 40)),
+                    outline=strap,
+                    width=max(2, w // 200),
+                )
         return canvas
 
     def render_top_view(
@@ -1087,7 +1140,11 @@ class MockupRenderer:
         view: str = "right",
         size: tuple[int, int] = (320, 980),
     ) -> Image.Image:
-        """view: left | right | flat | closed."""
+        """view: left | right | flat | closed | closed_horizontal."""
+        if view == "closed_horizontal":
+            return self.render_closed_horizontal(
+                product_key, fabric_rgb, logo, knockout=knockout, size=size
+            )
         spec = PRODUCT_CATALOG[product_key]["sleeve"]
         w, h = size
         img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -1096,15 +1153,25 @@ class MockupRenderer:
             body = (int(w * 0.12), int(h * 0.04), int(w * 0.88), int(h * 0.96))
             draw.rectangle(body, fill=fabric_rgb + (255,))
         else:
-            # Tapered sleeve: wider at the opening (top), narrower at the handle.
-            top_w = w * (0.42 if view == "closed" else 0.38)
-            bot_w = w * 0.22
+            # Travel sleeves are compact/squared; Walk peers stay long-tapered.
+            if product_key == "travel":
+                top_w = w * 0.40
+                bot_w = w * 0.34
+                body_bot = 0.78
+            elif product_key == "kids":
+                top_w = w * 0.34
+                bot_w = w * 0.26
+                body_bot = 0.86
+            else:
+                top_w = w * (0.42 if view == "closed" else 0.38)
+                bot_w = w * 0.22
+                body_bot = 0.92
             cy_pad = h * 0.04
             poly = [
                 (w / 2 - top_w, cy_pad),
                 (w / 2 + top_w, cy_pad),
-                (w / 2 + bot_w, h * 0.92),
-                (w / 2 - bot_w, h * 0.92),
+                (w / 2 + bot_w, h * body_bot),
+                (w / 2 - bot_w, h * body_bot),
             ]
             draw.polygon(poly, fill=fabric_rgb + (255,))
             draw.ellipse(
@@ -1124,17 +1191,28 @@ class MockupRenderer:
                     ),
                     fill=trim,
                 )
-            handle_w = w * 0.10
-            draw.rounded_rectangle(
-                (w / 2 - handle_w, h * 0.90, w / 2 + handle_w, h * 0.98),
-                radius=8,
-                fill=(36, 30, 26, 255),
-            )
+            handle_style = str(PRODUCT_CATALOG[product_key].get("handle_style") or "")
+            if product_key == "kids" or handle_style == "hook":
+                hook = (200, 200, 204, 255)
+                hx = w / 2
+                hy = h * body_bot
+                draw.line((hx, hy, hx, hy + h * 0.06), fill=hook, width=max(5, w // 18))
+                arc = (hx - w * 0.18, hy + h * 0.02, hx + w * 0.22, hy + h * 0.14)
+                draw.arc(arc, start=0, end=180, fill=hook, width=max(5, w // 18))
+            else:
+                handle_w = w * (0.14 if product_key == "travel" else 0.10)
+                draw.rounded_rectangle(
+                    (w / 2 - handle_w, h * body_bot - 4, w / 2 + handle_w, h * 0.98),
+                    radius=8,
+                    fill=(36, 30, 26, 255),
+                )
 
         # WM mark near the hem
         mark_size = max(28, int(w * 0.22))
         mark = self.weatherman_mark(mark_size, fill=WHITE, bg=fabric_rgb)
-        hem_y = int(h * 0.82) if view != "flat" else int(h * 0.88)
+        hem_y = int(h * 0.70) if product_key == "travel" else (
+            int(h * 0.82) if view != "flat" else int(h * 0.88)
+        )
         img.paste(mark, ((w - mark_size) // 2, hem_y), mark)
 
         place_client = spec.get("client_logo_on_sleeve", product_key == "golf_essential")
@@ -1155,6 +1233,93 @@ class MockupRenderer:
             lx = (w - rotated.width) // 2
             ly = h - target_off - rotated.height - int(h * 0.10)
             img.paste(rotated, (lx, ly), rotated)
+        return img.filter(ImageFilter.SMOOTH)
+
+    def render_closed_horizontal(
+        self,
+        product_key: str,
+        fabric_rgb: tuple[int, int, int],
+        logo: Image.Image | None = None,
+        knockout: bool = True,
+        size: tuple[int, int] = (1100, 380),
+    ) -> Image.Image:
+        """Horizontal closed / sleeved lifestyle matching the Walk plate orientation.
+
+        Travel: compact squared sleeve + reflective mouth + automatic grip.
+        Kids: folded stick wrap with hook handle (STEELBLUE-KIDS-UMBRELLA-FRONT).
+        """
+        w, h = size
+        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        cy = h * 0.48
+        body_h = h * (0.42 if product_key == "travel" else 0.36)
+        if product_key == "kids":
+            # Folded canopy wrap — tip left, hook handle right.
+            x0, x1 = w * 0.08, w * 0.72
+            y0, y1 = cy - body_h / 2, cy + body_h / 2
+            draw.rounded_rectangle((x0, y0, x1, y1), radius=int(body_h * 0.35), fill=fabric_rgb + (255,))
+            # Underside bunch near handle
+            draw.ellipse(
+                (x1 - body_h * 0.9, y0 - 2, x1 + body_h * 0.15, y1 + 2),
+                fill=shade_color(fabric_rgb, 1.18) + (255,),
+            )
+            # Closure strap
+            strap_y0 = cy - body_h * 0.22
+            strap_y1 = cy + body_h * 0.22
+            draw.rounded_rectangle(
+                (x1 - body_h * 1.1, strap_y0, x1 - body_h * 0.15, strap_y1),
+                radius=4,
+                fill=shade_color(fabric_rgb, 0.88) + (255,),
+            )
+            tip_r = max(4, int(body_h * 0.18))
+            draw.ellipse(
+                (x0 - tip_r, cy - tip_r, x0 + tip_r, cy + tip_r),
+                fill=(200, 200, 204, 255),
+            )
+            # Hook handle
+            hook = (200, 200, 204, 255)
+            hx = x1 + w * 0.02
+            draw.line((hx, cy, hx + w * 0.08, cy), fill=hook, width=max(5, int(body_h * 0.28)))
+            arc = (hx + w * 0.02, cy - body_h * 0.85, hx + w * 0.18, cy + body_h * 0.85)
+            draw.arc(arc, start=270, end=90, fill=hook, width=max(5, int(body_h * 0.28)))
+        else:
+            # Compact travel sleeve — tip left, handle right, reflective mouth.
+            x0, x1 = w * 0.10, w * 0.78
+            y0, y1 = cy - body_h / 2, cy + body_h / 2
+            draw.rounded_rectangle((x0, y0, x1, y1), radius=max(6, int(body_h * 0.18)), fill=fabric_rgb + (255,))
+            if PRODUCT_CATALOG[product_key].get("reflective_trim"):
+                trim = (214, 214, 210, 255)
+                band = max(3, int(w * 0.008))
+                draw.rectangle((x1 - band, y0, x1, y1), fill=trim)
+            # Automatic grip + strap
+            hx0 = x1 + 2
+            hw = w * 0.10
+            hh = body_h * 0.72
+            draw.rounded_rectangle(
+                (hx0, cy - hh / 2, hx0 + hw, cy + hh / 2),
+                radius=max(4, int(hh * 0.25)),
+                fill=(28, 28, 32, 255),
+            )
+            draw.ellipse(
+                (hx0 + hw * 0.55, cy - hh * 0.55, hx0 + hw * 1.15, cy + hh * 0.55),
+                outline=(36, 36, 40, 255),
+                width=max(2, int(h * 0.025)),
+            )
+            # Tip
+            tip_r = max(4, int(body_h * 0.16))
+            draw.ellipse(
+                (x0 - tip_r, cy - tip_r, x0 + tip_r, cy + tip_r),
+                fill=shade_color(fabric_rgb, 0.75) + (255,),
+            )
+            # Sleeve wordmark zone — client logo when present, else leave clean fabric.
+            if logo is not None:
+                prepared = self.prepare_logo(logo, knockout)
+                fitted = self._fit_logo(prepared, int((x1 - x0) * 0.28), int(body_h * 0.55))
+                img.paste(
+                    fitted,
+                    (int(x0 + (x1 - x0) * 0.55 - fitted.width / 2), int(cy - fitted.height / 2)),
+                    fitted,
+                )
         return img.filter(ImageFilter.SMOOTH)
 
     def render_all_views(

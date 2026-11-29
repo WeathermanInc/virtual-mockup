@@ -1,6 +1,6 @@
 {
   "sources": [
-    "Shopify Admin: Weatherman Umbrella (product types Walk, Golf, Stick, Travel, Trek, Collapsible, Kids)",
+    "Shopify Admin: Weatherman Umbrella (product types Walk, Golf, Travel, Trek, Collapsible, Kids)",
     "Google Drive: Master Data Sheet v. 12/11/23 — Product Info, Pantone#, All Dims, AP Umbrellas",
     "Google Drive: Oct–Dec 2026 Color Availability Analysis",
     "Local: Projects/Color analysis (NRF SKUs, core/fashion tags)",
@@ -778,71 +778,6 @@
         "Blush (NRF 680)"
       ]
     },
-    "stick": {
-      "display_name": "Stick",
-      "subtitle": "Essential · Manual",
-      "style_number": "Stick Essential",
-      "shopify_type": "Stick",
-      "worksheet_layout": "stick",
-      "canopy_panels": 8,
-      "frame_coverage_in": 43,
-      "packed_length_in": 36.93,
-      "opening": "Manual",
-      "page_size_pts": [
-        2125.98,
-        3259.84
-      ],
-      "panel": {
-        "shape": "trapezoid",
-        "height_cm": 26.5,
-        "top_cm": 21.6,
-        "bottom_cm": 43.5,
-        "artwork_width_cm": 21.6,
-        "artwork_height_cm": 10.0,
-        "logo_height_cm": 6.0,
-        "logo_bottom_offset_cm": 10.0
-      },
-      "sleeve": {
-        "logo_height_cm": 11.0,
-        "logo_bottom_offset_cm": 9.0,
-        "wm_mark": true,
-        "client_logo_on_sleeve": false
-      },
-      "features": [
-        "Single Canopy",
-        "Manual Opening",
-        "43\" frame coverage",
-        "WM Stick Handle",
-        "Generic Sleeve"
-      ],
-      "core_colors": [
-        "Black (NRF 001)",
-        "Navy Blue (NRF 600)",
-        "Red (NRF 200)",
-        "White (NRF 100)",
-        "Sage"
-      ],
-      "all_colors": [
-        "Black (NRF 001)",
-        "Navy Blue (NRF 600)",
-        "Red (NRF 200)",
-        "White (NRF 100)",
-        "Sage",
-        "Neon Pink",
-        "Rusty Orange",
-        "Steel Blue",
-        "Blush (NRF 680)",
-        "Skyline Stripe",
-        "Dusty Lavender",
-        "Whispy Blue",
-        "Sunlit Butter",
-        "Canyon Glow",
-        "River Mist",
-        "Twilight Plaid",
-        "Colorstorm",
-        "Gray"
-      ]
-    },
     "golf_essential": {
       "display_name": "Golf Essential",
       "subtitle": "Single Canopy (Manual)",
@@ -1213,6 +1148,8 @@
       "style_number": "1K001",
       "shopify_type": "Kids",
       "worksheet_layout": "stick",
+      "reflective_trim": true,
+      "handle_style": "hook",
       "canopy_panels": 8,
       "frame_coverage_in": 32,
       "packed_length_in": 24.53,
