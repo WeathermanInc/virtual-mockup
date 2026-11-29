@@ -78,8 +78,9 @@ assets/
   weatherman-header-logo.svg  # Vector sibling of the wordmark
 utils/                      # Export, render, vectors, catalog, project guide
 skills/                     # Lightweight job memory & asset log
-scripts/keepalive.py        # Playwright wake for Community Cloud
-.github/workflows/          # Keep-alive schedule
+scripts/keep_streamlit_awake.py  # Playwright wake for Community Cloud (Option 1)
+scripts/keepalive.py        # Legacy alias → keep_streamlit_awake.py
+.github/workflows/          # keep-streamlit-awake.yml (6h schedule)
 .streamlit/config.toml      # Weatherman corporate-gifting theme (orange accent)
 ```
 
@@ -136,17 +137,39 @@ OpenCV/PyMuPDF import at module load). Prefer Python **3.12**, reboot after
 deploys, and avoid lazy-import + `st.rerun()` boot gates (they caused Cloud
 import loops).
 
-### Keep-awake
+### Keep-awake (Playwright + GitHub Actions)
 
-Workflow **Keep Streamlit awake** (`.github/workflows/keepalive.yml`) opens the
-live URL with Playwright every **2 hours** so Community Cloud is less likely to
-show “get this app back up.”
+Community Cloud can hibernate idle apps (“Zzz” / **Yes, get this app back up!**).
+Plain `curl` only hits the static shell — a real browser session is required.
 
-- Manual run: GitHub → **Actions** → **Keep Streamlit awake** → **Run workflow**
-- Cadence: edit the `cron` in that YAML (`20 */2 * * *` = every 2 hours UTC)
+**Option 1 (in repo):** workflow **Keep Streamlit awake**
+(`.github/workflows/keep-streamlit-awake.yml`) runs Playwright Chromium every
+**6 hours** (`0 */6 * * *`) and on **workflow_dispatch**. Script:
+`scripts/keep_streamlit_awake.py`.
+
+1. Loads `STREAMLIT_APP_URL` (repo **Variable** or **Secret**, else the live URL).
+2. Opens the app in headless Chromium.
+3. If the hibernation / wake CTA is present, clicks it.
+4. Waits until the main Streamlit app frame (`stApp`) is attached, then holds
+   the session briefly so the process stays warm.
+
+Setup:
+
+- GitHub → repo → **Settings** → **Secrets and variables** → **Actions**
+  - Variable or secret: `STREAMLIT_APP_URL` =
+    `https://virtual-mockup-85kxgyfvpa82a669bqjuqg.streamlit.app/`
+- Manual run: **Actions** → **Keep Streamlit awake** → **Run workflow**
+- Local smoke test (needs Playwright + Chromium):
+
+```bash
+pip install playwright && playwright install chromium
+STREAMLIT_APP_URL='https://virtual-mockup-85kxgyfvpa82a669bqjuqg.streamlit.app/' \
+  python scripts/keep_streamlit_awake.py
+```
 
 Keep-alive reduces **sleep**; it does not speed up a full env rebuild after
-dependency changes or a dashboard reboot.
+dependency changes or a dashboard reboot. The legacy workflow
+`.github/workflows/keepalive.yml` is a no-op redirect.
 
 ---
 

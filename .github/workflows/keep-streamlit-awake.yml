@@ -1,0 +1,43 @@
+# Keep the Streamlit Community Cloud app from sleeping (Option 1: Playwright).
+# Plain curl/HTTP is not enough — Cloud serves a static shell until a real
+# browser session opens. This workflow loads the live URL in Chromium and
+# clicks the wake CTA when the app is hibernated.
+#
+# Reduces “Zzz / get this app back up” between visits. Does NOT speed up cold
+# env rebuilds after a reboot or dependency change.
+
+name: Keep Streamlit awake
+
+on:
+  schedule:
+    # Every 6 hours (UTC).
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: streamlit-keep-awake
+  cancel-in-progress: true
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright (Chromium only)
+        run: |
+          pip install --quiet playwright
+          playwright install chromium --with-deps
+
+      - name: Wake Streamlit app
+        env:
+          # Prefer repository Variables / Secrets: Settings → Secrets and variables.
+          # Falls back to the live Virtual Mockup URL when unset.
+          STREAMLIT_APP_URL: ${{ vars.STREAMLIT_APP_URL || secrets.STREAMLIT_APP_URL || 'https://virtual-mockup-85kxgyfvpa82a669bqjuqg.streamlit.app/' }}
+          KEEPALIVE_HOLD_SECONDS: "60"
+        run: python scripts/keep_streamlit_awake.py
