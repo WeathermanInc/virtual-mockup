@@ -147,23 +147,29 @@ Plain `curl` only hits the static shell — a real browser session is required.
 **6 hours** (`0 */6 * * *`) and on **workflow_dispatch**. Script:
 `scripts/keep_streamlit_awake.py`.
 
-1. Loads `STREAMLIT_APP_URL` (repo **Variable** or **Secret**, else the live URL).
-2. Opens the app in headless Chromium.
+1. Loads `STREAMLIT_APP_URLS` (comma- or newline-separated list) or falls back
+   to `STREAMLIT_APP_URL` / the live default.
+2. Opens each URL in headless Chromium independently.
 3. If the hibernation / wake CTA is present, clicks it.
-4. Waits until the main Streamlit app frame (`stApp`) is attached, then holds
-   the session briefly so the process stays warm.
+4. Waits until the main Streamlit app frame (`stApp`) is attached, holds the
+   session briefly, logs per-URL PASS/FAIL, and exits non-zero if any fail.
 
 Setup:
 
 - GitHub → repo → **Settings** → **Secrets and variables** → **Actions**
-  - Variable or secret: `STREAMLIT_APP_URL` =
-    `https://virtual-mockup-85kxgyfvpa82a669bqjuqg.streamlit.app/`
+  - Preferred variable/secret: `STREAMLIT_APP_URLS` (internal + customer), e.g.
+
+    ```
+    https://virtual-mockup-….streamlit.app/,https://customer-app-….streamlit.app/
+    ```
+
+  - Or single-URL fallback: `STREAMLIT_APP_URL`
 - Manual run: **Actions** → **Keep Streamlit awake** → **Run workflow**
 - Local smoke test (needs Playwright + Chromium):
 
 ```bash
 pip install playwright && playwright install chromium
-STREAMLIT_APP_URL='https://virtual-mockup-85kxgyfvpa82a669bqjuqg.streamlit.app/' \
+STREAMLIT_APP_URLS='https://internal.streamlit.app/,https://customer.streamlit.app/' \
   python scripts/keep_streamlit_awake.py
 ```
 

@@ -1,7 +1,10 @@
-# Keep the Streamlit Community Cloud app from sleeping (Option 1: Playwright).
+# Keep Streamlit Community Cloud app(s) from sleeping (Option 1: Playwright).
 # Plain curl/HTTP is not enough — Cloud serves a static shell until a real
-# browser session opens. This workflow loads the live URL in Chromium and
-# clicks the wake CTA when the app is hibernated.
+# browser session opens. This workflow loads each configured URL in Chromium
+# and clicks the wake CTA when an app is hibernated.
+#
+# Supports internal + customer apps via STREAMLIT_APP_URLS (comma/newline list)
+# with STREAMLIT_APP_URL as a single-URL fallback.
 #
 # Reduces “Zzz / get this app back up” between visits. Does NOT speed up cold
 # env rebuilds after a reboot or dependency change.
@@ -21,7 +24,8 @@ concurrency:
 jobs:
   wake:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Multiple apps × hold time; keep headroom above a single-URL run.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -34,10 +38,12 @@ jobs:
           pip install --quiet playwright
           playwright install chromium --with-deps
 
-      - name: Wake Streamlit app
+      - name: Wake Streamlit app(s)
         env:
           # Prefer repository Variables / Secrets: Settings → Secrets and variables.
-          # Falls back to the live Virtual Mockup URL when unset.
+          # STREAMLIT_APP_URLS: comma- or newline-separated list (internal + customer).
+          # STREAMLIT_APP_URL: single-URL fallback when URLS is unset.
+          STREAMLIT_APP_URLS: ${{ vars.STREAMLIT_APP_URLS || secrets.STREAMLIT_APP_URLS || '' }}
           STREAMLIT_APP_URL: ${{ vars.STREAMLIT_APP_URL || secrets.STREAMLIT_APP_URL || 'https://virtual-mockup-85kxgyfvpa82a669bqjuqg.streamlit.app/' }}
           KEEPALIVE_HOLD_SECONDS: "60"
         run: python scripts/keep_streamlit_awake.py
