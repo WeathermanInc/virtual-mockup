@@ -1077,21 +1077,22 @@ class WorksheetExporter:
         med_lum = float(0.2126 * med[0] + 0.7152 * med[1] + 0.0722 * med[2])
         # Paula sample = red ring + white glyphs + navy disc darker than local fabric.
         # Absolute navy (lum<95) matches Navy hat weave and wiped the whole crown.
-        red = (r > 120) & (g < 125) & (b < 125) & (r > g + 20) & (r > b + 20)
-        white = (lum >= 200) & ((crop.max(axis=2) - crop.min(axis=2)) < 40)
+        chroma = crop.max(axis=2) - crop.min(axis=2)
+        red = (r > 100) & (g < 140) & (b < 140) & (r > g + 15) & (r > b + 15)
+        white = (lum >= 190) & (chroma < 45)
         navy = (lum < med_lum - 18.0) & (b > r + 8) & (b >= g - 5)
         seed = (red | white | navy).astype(np.uint8) * 255
         if not seed.any():
             return False
         seed = cv2.dilate(
-            seed, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)), iterations=1
+            seed, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)), iterations=2
         )
         cnts, _ = cv2.findContours(seed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         if not cnts:
             return False
         (cx, cy), radius = cv2.minEnclosingCircle(max(cnts, key=cv2.contourArea))
-        # Pad past the red ring so no pink halo remains on the crown.
-        radius = float(radius) + max(3.0, min(hh, ww) * 0.10)
+        # Pad past the red ring so pink / white bevel crumbs cannot remain.
+        radius = float(radius) + max(4.0, min(hh, ww) * 0.12)
         disc = np.zeros((hh, ww), dtype=np.uint8)
         cv2.circle(
             disc, (int(round(cx)), int(round(cy))), int(round(radius)), 255, -1
@@ -1100,45 +1101,50 @@ class WorksheetExporter:
         disc[-band:, :] = 0
         disc[:, :band] = 0
         disc[:, -band:] = 0
+        # Drop only page-background white that touches the crop border. Interior
+        # bright pixels are badge glyphs and must stay inside the wipe — an
+        # earlier lum<125 gate skipped them and left a white Proper crest.
+        bright = ((lum > 220) & (chroma < 30)).astype(np.uint8) * 255
+        if bright.any():
+            n_lab, labels, stats, _ = cv2.connectedComponentsWithStats(
+                bright, connectivity=8
+            )
+            for li in range(1, n_lab):
+                x = int(stats[li, cv2.CC_STAT_LEFT])
+                y = int(stats[li, cv2.CC_STAT_TOP])
+                bw = int(stats[li, cv2.CC_STAT_WIDTH])
+                bh = int(stats[li, cv2.CC_STAT_HEIGHT])
+                touches = x <= 0 or y <= 0 or x + bw >= ww or y + bh >= hh
+                if touches:
+                    disc[labels == li] = 0
         if not disc.any():
             return False
+        # Fabric sample outside the wipe for the solid crown fill.
+        fabricish = (lum < 140.0) & (chroma < 55)
         outer = cv2.dilate(disc, np.ones((9, 9), np.uint8), iterations=2)
-        ring = (outer > 0) & (disc == 0)
+        ring = (outer > 0) & (disc == 0) & fabricish
         if int(ring.sum()) < 24:
-            ring = rim & (disc == 0)
+            ring = rim & (disc == 0) & fabricish
         ring_px = crop[ring]
         if len(ring_px) < 8:
             return False
         local = np.median(ring_px.astype(np.float32), axis=0)
-        ring_std = np.maximum(ring_px.astype(np.float32).std(axis=0), 1.5)
-        ys, xs = np.where(disc > 0)
-        rng = np.random.RandomState(int(cx) * 1000 + int(cy))
-        noise = rng.normal(0.0, 1.0, size=(len(ys), 3)).astype(np.float32)
-        filled = np.clip(local + noise * ring_std * 0.55, 0, 255).astype(np.uint8)
-        healed_rgb = crop.copy()
-        healed_rgb[ys, xs] = filled
-        # Wide soft feather — hard disc edges read as a plate on Navy/Sage crowns.
-        yy, xx = np.ogrid[:hh, :ww]
-        dist = np.sqrt((xx - float(cx)) ** 2 + (yy - float(cy)) ** 2)
-        feather = max(4.0, radius * 0.35)
-        alpha = np.clip((radius - dist) / feather, 0.0, 1.0).astype(np.float32)
-        alpha = np.where(disc > 0, alpha, 0.0)
-        out = crop.astype(np.float32)
-        for c in range(3):
-            out[:, :, c] = alpha * healed_rgb[:, :, c] + (1.0 - alpha) * out[:, :, c]
-        healed_rgb = np.clip(out, 0, 255).astype(np.uint8)
+        # Telea clones neighboring weave so the wipe matches crown shading (no
+        # hard rectangular plate). Per-channel Gaussian noise was the rainbow
+        # halo under Navy Side View stamps.
+        mask = cv2.dilate(disc, np.ones((3, 3), np.uint8), iterations=1)
+        healed_rgb = cv2.inpaint(crop, mask, 5, cv2.INPAINT_TELEA)
         hr, hg, hb = (
             healed_rgb[:, :, 0].astype(np.int16),
             healed_rgb[:, :, 1].astype(np.int16),
             healed_rgb[:, :, 2].astype(np.int16),
         )
         hlum = 0.2126 * hr + 0.7152 * hg + 0.0722 * hb
+        hchroma = healed_rgb.max(axis=2) - healed_rgb.min(axis=2)
         crumb = (
-            ((hr > 110) & (hg < 130) & (hb < 130) & (hr > hg + 15))
-            | (
-                (hlum >= med_lum + 40.0)
-                & ((healed_rgb.max(axis=2) - healed_rgb.min(axis=2)) < 45)
-            )
+            ((hr > 100) & (hg < 140) & (hb < 140) & (hr > hg + 12) & (hr > hb + 12))
+            | ((hlum >= 185.0) & (hchroma < 45) & (disc > 0))
+            | ((hlum >= med_lum + 35.0) & (hchroma < 45) & (disc > 0))
         )
         if crumb.any():
             healed_rgb[crumb] = np.clip(local, 0, 255).astype(np.uint8)
