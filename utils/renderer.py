@@ -398,6 +398,8 @@ class JobSpec:
     year: int = 2026
     knockout_white: bool = True
     knockout_mode: str = "white"
+    # Umbrella Paula sheet: auto | max_width | ideal_height
+    logo_fit_mode: str = "auto"
 
     def resolved_knockout(self) -> str:
         mode = str(self.knockout_mode or "none")
@@ -732,20 +734,52 @@ class MockupRenderer:
         return self.cm(spec["bottom_cm"]), self.cm(spec["height_cm"])
 
     def artwork_box(self, product_key: str) -> tuple[int, int, int, int]:
-        """Return (x, y, w, h) of the 21.6 × 10 cm artwork bound on the flat panel."""
+        """Return (x, y, w, h) of Paula's designated printable zone on the flat panel."""
         spec = PRODUCT_CATALOG[product_key]["panel"]
         pw, ph = self.panel_canvas_size(product_key)
         art_w = self.cm(spec["artwork_width_cm"])
         art_h = self.cm(spec["artwork_height_cm"])
-        logo_h = self.cm(spec["logo_height_cm"])
-        offset = self.cm(spec["logo_bottom_offset_cm"])
-        # Bound sits above the hem; logo is bottom-aligned inside the 10 cm zone.
+        offset = self.cm(
+            spec.get("printable_bottom_margin_cm")
+            or spec.get("logo_bottom_offset_cm")
+            or 0.0
+        )
         x = (pw - art_w) // 2
         bottom_y = ph - offset
         y = bottom_y - art_h
-        # Prefer the measured 6 cm logo height, still clipped to the 10 cm bound.
-        _ = logo_h
         return x, y, art_w, art_h
+
+    def umbrella_logo_stamp_cm(
+        self,
+        product_key: str,
+        logo: Image.Image,
+        fit_mode: str = "auto",
+    ) -> tuple[float, float, str]:
+        """Resolve stamped logo width×height (cm) for an umbrella style."""
+        from utils.catalog import resolve_umbrella_logo_fit, umbrella_panel_printable
+
+        printable = umbrella_panel_printable(product_key)
+        return resolve_umbrella_logo_fit(
+            float(logo.width),
+            float(logo.height),
+            max_width_cm=printable["max_width_cm"],
+            zone_height_cm=printable["zone_height_cm"],
+            ideal_height_cm=printable["ideal_height_cm"],
+            mode=fit_mode,
+        )
+
+    def fit_umbrella_logo(
+        self,
+        product_key: str,
+        logo: Image.Image,
+        fit_mode: str = "auto",
+    ) -> tuple[Image.Image, tuple[float, float], str]:
+        """Fit logo into Paula printable box; return (image, (w_cm, h_cm), mode)."""
+        stamp_w, stamp_h, applied = self.umbrella_logo_stamp_cm(
+            product_key, logo, fit_mode=fit_mode
+        )
+        fitted = self._fit_logo(logo, self.cm(stamp_w), self.cm(stamp_h))
+        return fitted, (stamp_w, stamp_h), applied
 
     def render_panel_sample(
         self,
@@ -754,8 +788,8 @@ class MockupRenderer:
         logo: Image.Image | None,
         knockout: bool = True,
         annotated: bool = False,
+        fit_mode: str = "auto",
     ) -> Image.Image:
-        spec = PRODUCT_CATALOG[product_key]["panel"]
         w, h = self.panel_canvas_size(product_key)
         poly = self.panel_polygon(product_key)
         img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -771,10 +805,9 @@ class MockupRenderer:
         if logo is not None:
             mark = self.prepare_logo(logo, knockout)
             ax, ay, aw, ah = self.artwork_box(product_key)
-            logo_h = self.cm(spec["logo_height_cm"])
-            fitted = self._fit_logo(mark, aw, min(ah, logo_h))
+            fitted, _cm, _mode = self.fit_umbrella_logo(product_key, mark, fit_mode=fit_mode)
             lx = ax + (aw - fitted.width) // 2
-            ly = ay + ah - fitted.height
+            ly = ay + (ah - fitted.height) // 2
             img.paste(fitted, (lx, ly), fitted)
 
         if annotated:
@@ -786,18 +819,18 @@ class MockupRenderer:
         product_key: str,
         logo: Image.Image | None,
         knockout: bool = True,
+        fit_mode: str = "auto",
     ) -> Image.Image:
-        """Transparent panel canvas with the mark in the 21.6 × 10 cm bound."""
+        """Transparent panel canvas with the mark centered in Paula's printable zone."""
         w, h = self.panel_canvas_size(product_key)
         layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         if logo is None:
             return layer
-        spec = PRODUCT_CATALOG[product_key]["panel"]
         mark = self.prepare_logo(logo, knockout)
         ax, ay, aw, ah = self.artwork_box(product_key)
-        fitted = self._fit_logo(mark, aw, min(ah, self.cm(spec["logo_height_cm"])))
+        fitted, _cm, _mode = self.fit_umbrella_logo(product_key, mark, fit_mode=fit_mode)
         lx = ax + (aw - fitted.width) // 2
-        ly = ay + ah - fitted.height
+        ly = ay + (ah - fitted.height) // 2
         layer.paste(fitted, (lx, ly), fitted)
         return layer
 
@@ -910,6 +943,7 @@ class MockupRenderer:
         panel_indices: list[int],
         knockout: bool = True,
         size: tuple[int, int] = (1100, 900),
+        fit_mode: str = "auto",
     ) -> Image.Image:
         w, h = size
         canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -957,7 +991,9 @@ class MockupRenderer:
         )
 
         if logo is not None:
-            layer = self.render_logo_layer(product_key, logo, knockout)
+            layer = self.render_logo_layer(
+                product_key, logo, knockout, fit_mode=fit_mode
+            )
             for idx in panel_indices:
                 quad = self._front_panel_quad(cx, cy, rx, ry, n, idx)
                 warped = warp_to_quad(layer, (w, h), quad)
@@ -1339,14 +1375,26 @@ class MockupRenderer:
             top_size = (1100, 1100) if export else (720, 720)
             sleeve_size = (360, 1100) if export else (240, 720)
             mode = job.resolved_knockout()
+            fit_mode = str(getattr(job, "logo_fit_mode", None) or "auto")
             views[f"{prefix}_front"] = self.render_front_view(
-                key, job.fabric_rgb, logo, panels, mode, front_size
+                key,
+                job.fabric_rgb,
+                logo,
+                panels,
+                mode,
+                front_size,
+                fit_mode=fit_mode,
             )
             views[f"{prefix}_top"] = self.render_top_view(
                 key, job.fabric_rgb, logo, panels, mode, top_size
             )
             views[f"{prefix}_panel"] = self.render_panel_sample(
-                key, job.fabric_rgb, logo, mode, annotated=False
+                key,
+                job.fabric_rgb,
+                logo,
+                mode,
+                annotated=False,
+                fit_mode=fit_mode,
             )
             views[f"{prefix}_sleeve_left"] = self.render_sleeve(
                 key, job.fabric_rgb, logo, mode, "left", sleeve_size

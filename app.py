@@ -37,8 +37,14 @@ PANEL_OPTIONS = [
     "Standard 4 Panel",
     "All-over 8 Panel",
 ]
+LOGO_FIT_OPTIONS = [
+    ("auto", "Auto (by logo shape)"),
+    ("max_width", "Max Width (Rectangular)"),
+    ("ideal_height", "Ideal Height (Square)"),
+]
+LOGO_FIT_LABELS = {key: label for key, label in LOGO_FIT_OPTIONS}
 
-STAMP_VERSION = 161
+STAMP_VERSION = 162
 # Widget key namespace — bump to force a blank ticket on existing Cloud sessions.
 FORM_KEY = "blank3"
 FAMILY_OPTIONS = ["Umbrella", "Backpack", "Hat", "Poncho", "Sun Shirt"]
@@ -333,6 +339,7 @@ def _preview_pages(
     logo_fingerprint: str,
     logo_bytes: bytes | None,
     logo_name: str | None,
+    logo_fit_mode: str = "auto",
 ) -> list[tuple[str, bytes]]:
     _memory, _logger, exporter = _init(stamp_version)
     job = JobSpec(
@@ -349,6 +356,7 @@ def _preview_pages(
         print_order=print_order,
         year=year,
         knockout_white=knockout_white,
+        logo_fit_mode=logo_fit_mode,
     )
     job.knockout_mode = knockout_mode
     # Same rule as Export: no upload → logo=None (blank slots, never Proper).
@@ -717,6 +725,7 @@ def _run_app() -> None:
         label_to_key = {v: k for k, v in labels.items()}
         product_keys = [label_to_key[label] for label in selected_labels]
 
+        logo_fit_mode = "auto"
         if family == "backpack":
             place_labels = backpack_placement_labels("venture_dry_pack")
             place_options = list(place_labels.values()) or ["Upper center"]
@@ -807,6 +816,18 @@ def _run_app() -> None:
                 "Standard 4 Panel": 4,
                 "All-over 8 Panel": 8,
             }.get(panel_config or "", 0)
+            if family == "umbrella":
+                logo_fit_mode = st.selectbox(
+                    "Logo sizing",
+                    [key for key, _label in LOGO_FIT_OPTIONS],
+                    index=0,
+                    format_func=lambda key: LOGO_FIT_LABELS.get(key, key),
+                    key=f"logo_fit_{FORM_KEY}",
+                    help=(
+                        "Auto uses max printable width for wide logos (aspect > 1.2) "
+                        "and ideal height for square/tall logos."
+                    ),
+                )
 
         fabric_options = fabrics_for_styles(product_keys) if product_keys else []
         if fabric_options:
@@ -971,6 +992,7 @@ def _run_app() -> None:
         print_order=print_order.strip() or "—",
         year=int(year),
         knockout_white=resolved_knockout == "white",
+        logo_fit_mode=str(logo_fit_mode or "auto"),
     )
     job.knockout_mode = resolved_knockout
 
@@ -987,6 +1009,7 @@ def _run_app() -> None:
             "print_order": job.print_order,
             "request_date": request_date,
             "knockout_white": job.knockout_white,
+            "logo_fit_mode": job.logo_fit_mode,
         }
     )
 
@@ -1033,7 +1056,7 @@ def _run_app() -> None:
         f"{STAMP_VERSION}|{job.client}|{job.family}|{job.panel_config}|{job.panel_count}|"
         f"{','.join(job.product_keys)}|{job.fabric_name}|{job.logo_color_name}|"
         f"{job.request_date}|{job.last_update}|{job.project_owner}|{job.print_order}|"
-        f"{job.year}|{job.knockout_mode}|{job.knockout_white}|{logo_fp}"
+        f"{job.year}|{job.knockout_mode}|{job.knockout_white}|{job.logo_fit_mode}|{logo_fp}"
     )
     prev_fp = st.session_state.get("_job_fingerprint")
     if prev_fp != job_fp:
@@ -1065,6 +1088,7 @@ def _run_app() -> None:
                     logo_fp,
                     logo_bytes,
                     logo_name,
+                    job.logo_fit_mode,
                 )
         except FileNotFoundError as exc:
             st.error(str(exc))

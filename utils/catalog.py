@@ -528,3 +528,83 @@ def default_logo_color_for_fabric(
     if fam in {"hat", "poncho", "sun_shirt"}:
         return "Black" if light else "White"
     return "Pantone Black C" if light else "Pantone White C"
+
+
+# Aspect above this → treat as rectangular / wide (Paula Logo Size sheet).
+UMBRELLA_WIDE_ASPECT = 1.2
+
+
+def umbrella_panel_printable(product_key: str) -> dict[str, float]:
+    """Paula printable-area numbers for an umbrella style (cm)."""
+    styles = product_specs()
+    panel = dict((styles.get(product_key) or {}).get("panel") or {})
+    aw = float(panel.get("artwork_width_cm") or 21.6)
+    ah = float(panel.get("artwork_height_cm") or panel.get("logo_height_cm") or 10.0)
+    ideal = float(panel.get("ideal_height_cm") or panel.get("logo_height_cm") or ah)
+    top_m = float(panel.get("printable_top_margin_cm") or 0.0)
+    bot_m = float(
+        panel.get("printable_bottom_margin_cm")
+        or panel.get("logo_bottom_offset_cm")
+        or 0.0
+    )
+    return {
+        "max_width_cm": aw,
+        "zone_height_cm": ah,
+        "ideal_height_cm": ideal,
+        "top_margin_cm": top_m,
+        "bottom_margin_cm": bot_m,
+    }
+
+
+def resolve_umbrella_logo_fit(
+    logo_w: float,
+    logo_h: float,
+    *,
+    max_width_cm: float,
+    zone_height_cm: float,
+    ideal_height_cm: float,
+    mode: str = "auto",
+) -> tuple[float, float, str]:
+    """Size a logo inside Paula's printable box.
+
+    Returns ``(width_cm, height_cm, applied_mode)`` where applied_mode is
+    ``max_width`` or ``ideal_height``.
+
+    - Rectangular / wide (aspect > 1.2): fit to max printable width, clamp height.
+    - Square / tall (aspect <= 1.2): fit to ideal height, center in the zone.
+    """
+    w = max(float(logo_w), 1e-6)
+    h = max(float(logo_h), 1e-6)
+    aspect = w / h
+    raw = str(mode or "auto").strip().lower()
+    if raw in {"max_width", "rectangular", "width"}:
+        applied = "max_width"
+    elif raw in {"ideal_height", "square", "height"}:
+        applied = "ideal_height"
+    else:
+        applied = "max_width" if aspect > UMBRELLA_WIDE_ASPECT else "ideal_height"
+
+    max_w = max(float(max_width_cm), 1e-6)
+    zone_h = max(float(zone_height_cm), 1e-6)
+    ideal_h = max(min(float(ideal_height_cm), zone_h), 1e-6)
+
+    if applied == "max_width":
+        out_w = max_w
+        out_h = out_w / aspect
+        if out_h > zone_h:
+            out_h = zone_h
+            out_w = out_h * aspect
+            if out_w > max_w:
+                out_w = max_w
+                out_h = out_w / aspect
+    else:
+        out_h = ideal_h
+        out_w = out_h * aspect
+        if out_w > max_w:
+            out_w = max_w
+            out_h = out_w / aspect
+            if out_h > zone_h:
+                out_h = zone_h
+                out_w = out_h * aspect
+
+    return (round(out_w, 2), round(out_h, 2), applied)

@@ -1,8 +1,8 @@
 {
   "sources": [
     "Shopify Admin: Weatherman Umbrella (product types Walk, Golf, Travel, Trek, Collapsible, Kids)",
-    "Google Drive: Master Data Sheet v. 12/11/23 — Product Info, Pantone#, All Dims, AP Umbrellas",
-    "Google Drive: Oct–Dec 2026 Color Availability Analysis",
+    "Google Drive: Master Data Sheet v. 12/11/23 \u2014 Product Info, Pantone#, All Dims, AP Umbrellas",
+    "Google Drive: Oct\u2013Dec 2026 Color Availability Analysis",
     "Local: Projects/Color analysis (NRF SKUs, core/fashion tags)",
     "Production worksheet: Proper Brands x WM Umbrella 2026 Mockup Designs.pdf",
     "Production worksheet: Proper Brands x WM Umbrella 2026 Mockup Designs v2.pdf (Venture Dry Pack 40002 placements)",
@@ -11,7 +11,7 @@
     "Production worksheet: Ponchos-Mockups.pdf (Stride Pullover Poncho 23001)",
     "Production worksheet: Sun-Shirts-Mockups.pdf (UPF 50+ Hooded HS01, Bamboo UPF 20+ BS01)",
     "Shopify Admin: Venture Dry Pack (Accessories), Trail Hound Rain Vest (Apparel / poncho tag)",
-    "Google Drive: NEW Weatherman NRF Color Reference (Oct 16, 2026) — Skyline Stripe 641 / Colorstorm 840"
+    "Google Drive: NEW Weatherman NRF Color Reference (Oct 16, 2026) \u2014 Skyline Stripe 641 / Colorstorm 840"
   ],
   "artwork_bounds_cm": {
     "width": 21.6,
@@ -142,7 +142,7 @@
       "kind": "solid",
       "hex": "#7D9A79",
       "inner_color": "Sedona Sage",
-      "notes": "Trek All-Weather Hat outer; Sedona Sage inner — vibrant 16-5808 TCX"
+      "notes": "Trek All-Weather Hat outer; Sedona Sage inner \u2014 vibrant 16-5808 TCX"
     },
     "Bone (NRF 202)": {
       "rgb": [
@@ -171,7 +171,7 @@
       "category": "Core",
       "kind": "solid",
       "hex": "#7D9A79",
-      "notes": "Stride Pullover Poncho; UPF 50+ Hooded Sun Shirt (HS01) — vibrant 16-5808 TCX"
+      "notes": "Stride Pullover Poncho; UPF 50+ Hooded Sun Shirt (HS01) \u2014 vibrant 16-5808 TCX"
     },
     "Iron Sage (NRF 310)": {
       "rgb": [
@@ -185,7 +185,7 @@
       "category": "Core",
       "kind": "solid",
       "hex": "#7D9A79",
-      "notes": "Bamboo UPF 20+ Sun Shirt (BS01) — same NRF 310 / vibrant Sage"
+      "notes": "Bamboo UPF 20+ Sun Shirt (BS01) \u2014 same NRF 310 / vibrant Sage"
     },
     "Bone (NRF 920)": {
       "rgb": [
@@ -293,7 +293,7 @@
       "family": "Yellow",
       "category": "Core",
       "kind": "solid",
-      "notes": "NRF 790 — Pantone TBD per line sheet",
+      "notes": "NRF 790 \u2014 Pantone TBD per line sheet",
       "hex": "#E6FF00"
     },
     "Sunlit Butter": {
@@ -450,7 +450,7 @@
       "category": "Discontinued",
       "kind": "solid",
       "hex": "#B69DCF",
-      "notes": "Discontinued per NRF reference — kept for legacy proofs"
+      "notes": "Discontinued per NRF reference \u2014 kept for legacy proofs"
     },
     "Neon Pink": {
       "rgb": [
@@ -464,7 +464,7 @@
       "category": "Discontinued",
       "kind": "solid",
       "hex": "#FD62DA",
-      "notes": "Discontinued — no active NRF"
+      "notes": "Discontinued \u2014 no active NRF"
     },
     "Gray": {
       "rgb": [
@@ -503,7 +503,7 @@
       "family": "Green",
       "category": "Arnold Palmer",
       "kind": "solid",
-      "notes": "AP Lemonade dominant blue → NRF 465"
+      "notes": "AP Lemonade dominant blue \u2192 NRF 465"
     },
     "Arnie's Army": {
       "rgb": [
@@ -529,7 +529,7 @@
       "category": "Fashion",
       "kind": "pattern",
       "hex": "#4B5563",
-      "notes": "Christine NRF update Oct 2026 — Skyline Stripe → 641"
+      "notes": "Christine NRF update Oct 2026 \u2014 Skyline Stripe \u2192 641"
     },
     "Twilight Plaid": {
       "rgb": [
@@ -629,7 +629,7 @@
       "family": "Pattern",
       "category": "Fashion",
       "kind": "pattern",
-      "notes": "Christine NRF update Oct 2026 — Colorstorm → 840",
+      "notes": "Christine NRF update Oct 2026 \u2014 Colorstorm \u2192 840",
       "hex": "#4A6FA5"
     },
     "River Mist (NRF 452)": {
@@ -733,10 +733,13 @@
         "height_cm": 26.5,
         "top_cm": 21.6,
         "bottom_cm": 43.5,
-        "artwork_width_cm": 21.6,
-        "artwork_height_cm": 10.0,
-        "logo_height_cm": 6.0,
-        "logo_bottom_offset_cm": 10.0
+        "artwork_width_cm": 24.2,
+        "artwork_height_cm": 14.6,
+        "logo_height_cm": 14.0,
+        "logo_bottom_offset_cm": 3.6,
+        "ideal_height_cm": 14.0,
+        "printable_top_margin_cm": 6.8,
+        "printable_bottom_margin_cm": 3.6
       },
       "sleeve": {
         "logo_height_cm": 11.0,
@@ -776,7 +779,8 @@
         "Canyon Glow",
         "Dusty Lavender",
         "Blush (NRF 680)"
-      ]
+      ],
+      "notes": "Paula Logo Size and Printing Guidelines printable area."
     },
     "golf_essential": {
       "display_name": "Golf Essential",
@@ -797,10 +801,13 @@
         "height_cm": 83.0,
         "top_cm": 0.0,
         "bottom_cm": 59.54,
-        "artwork_width_cm": 21.6,
-        "artwork_height_cm": 10.0,
-        "logo_height_cm": 6.0,
-        "logo_bottom_offset_cm": 10.5
+        "artwork_width_cm": 32.5,
+        "artwork_height_cm": 16.6,
+        "logo_height_cm": 16.0,
+        "logo_bottom_offset_cm": 4.6,
+        "ideal_height_cm": 16.0,
+        "printable_top_margin_cm": 7.5,
+        "printable_bottom_margin_cm": 4.6
       },
       "sleeve": {
         "logo_height_cm": 11.0,
@@ -841,7 +848,8 @@
         "FOH Blue 2025",
         "TrueTimber Viper",
         "Canyon Glow"
-      ]
+      ],
+      "notes": "Paula Logo Size and Printing Guidelines printable area."
     },
     "golf_62": {
       "display_name": "Golf 62",
@@ -862,10 +870,13 @@
         "height_cm": 78.0,
         "top_cm": 0.0,
         "bottom_cm": 56.0,
-        "artwork_width_cm": 21.6,
-        "artwork_height_cm": 10.0,
-        "logo_height_cm": 6.0,
-        "logo_bottom_offset_cm": 10.5
+        "artwork_width_cm": 32.5,
+        "artwork_height_cm": 16.6,
+        "logo_height_cm": 16.0,
+        "logo_bottom_offset_cm": 4.6,
+        "ideal_height_cm": 16.0,
+        "printable_top_margin_cm": 7.5,
+        "printable_bottom_margin_cm": 4.6
       },
       "sleeve": {
         "logo_height_cm": 11.0,
@@ -892,7 +903,8 @@
         "Red (NRF 200)",
         "Neon Yellow",
         "Sage"
-      ]
+      ],
+      "notes": "Paula Logo Size and Printing Guidelines printable area."
     },
     "golf_68": {
       "display_name": "Golf 68",
@@ -913,10 +925,13 @@
         "height_cm": 85.5,
         "top_cm": 0.0,
         "bottom_cm": 61.4,
-        "artwork_width_cm": 21.6,
-        "artwork_height_cm": 10.0,
-        "logo_height_cm": 6.0,
-        "logo_bottom_offset_cm": 10.5
+        "artwork_width_cm": 32.5,
+        "artwork_height_cm": 16.6,
+        "logo_height_cm": 16.0,
+        "logo_bottom_offset_cm": 4.6,
+        "ideal_height_cm": 16.0,
+        "printable_top_margin_cm": 7.5,
+        "printable_bottom_margin_cm": 4.6
       },
       "sleeve": {
         "logo_height_cm": 11.0,
@@ -941,7 +956,8 @@
         "White (NRF 100)",
         "AP Classic",
         "TrueTimber Viper"
-      ]
+      ],
+      "notes": "Paula Logo Size and Printing Guidelines printable area."
     },
     "trek": {
       "display_name": "Trek",
@@ -964,10 +980,13 @@
         "height_cm": 20.5,
         "top_cm": 18.6,
         "bottom_cm": 42.0,
-        "artwork_width_cm": 18.6,
-        "artwork_height_cm": 2.8,
-        "logo_height_cm": 2.8,
-        "logo_bottom_offset_cm": 8.0
+        "artwork_width_cm": 22.8,
+        "artwork_height_cm": 11.8,
+        "logo_height_cm": 10.0,
+        "logo_bottom_offset_cm": 3.4,
+        "ideal_height_cm": 10.0,
+        "printable_top_margin_cm": 5.6,
+        "printable_bottom_margin_cm": 3.4
       },
       "sleeve": {
         "logo_height_cm": 9.0,
@@ -977,12 +996,12 @@
       },
       "features": [
         "Double canopy",
-        "360° reflective trim",
+        "360\u00b0 reflective trim",
         "42\" frame coverage",
         "Automatic open / Manual close",
         "Compact 19.5\" packed length"
       ],
-      "notes": "Highland Strategy Group x WM worksheet: Style #: 12005, panel 18.6×20.5×42.0 cm, artwork height 2.8 cm. Shopify trek-umbrella lists Auto-open / Manual close + reflective trim.",
+      "notes": "Highland Strategy Group x WM worksheet: Style #: 12005, panel 18.6\u00d720.5\u00d742.0 cm, artwork height 2.8 cm. Shopify trek-umbrella lists Auto-open / Manual close + reflective trim. Paula Logo Size and Printing Guidelines printable area.",
       "core_colors": [
         "Black (NRF 001)",
         "Navy Blue (NRF 600)",
@@ -1036,10 +1055,13 @@
         "height_cm": 20.0,
         "top_cm": 18.6,
         "bottom_cm": 37.0,
-        "artwork_width_cm": 18.6,
-        "artwork_height_cm": 2.8,
-        "logo_height_cm": 2.8,
-        "logo_bottom_offset_cm": 7.5
+        "artwork_width_cm": 19.5,
+        "artwork_height_cm": 10.5,
+        "logo_height_cm": 10.0,
+        "logo_bottom_offset_cm": 4.5,
+        "ideal_height_cm": 10.0,
+        "printable_top_margin_cm": 5.5,
+        "printable_bottom_margin_cm": 4.5
       },
       "sleeve": {
         "logo_height_cm": 8.0,
@@ -1050,11 +1072,11 @@
       "features": [
         "Single canopy",
         "Automatic open/close",
-        "360° reflective trim",
+        "360\u00b0 reflective trim",
         "38\" frame coverage",
         "Compact 11.8\" packed length"
       ],
-      "notes": "Highland Strategy Group x WM worksheet: Style #: 10001 Automatic Umbrella, panel 18.6×20.0×37.0 cm, artwork height 2.8 cm, fabric callout Navy (NRF 411). Shopify travel-umbrella SKUs use NRF 600 for Navy Blue.",
+      "notes": "Highland Strategy Group x WM worksheet: Style #: 10001 Automatic Umbrella, panel 18.6\u00d720.0\u00d737.0 cm, artwork height 2.8 cm, fabric callout Navy (NRF 411). Shopify travel-umbrella SKUs use NRF 600 for Navy Blue. Paula Logo Size and Printing Guidelines printable area.",
       "core_colors": [
         "Black (NRF 001)",
         "Navy (NRF 411)",
@@ -1209,7 +1231,7 @@
       "family": "backpack",
       "worksheet_layout": "backpack",
       "canopy_panels": 1,
-      "opening": "—",
+      "opening": "\u2014",
       "page_size_pts": [
         2125.98,
         3259.84
@@ -1232,7 +1254,7 @@
             "Sage": "#3"
           },
           "pdf_page": 0,
-          "note": "Paula v2 Options #1–#3 · upper center · fabric selects colorway page"
+          "note": "Paula v2 Options #1\u2013#3 \u00b7 upper center \u00b7 fabric selects colorway page"
         },
         "center": {
           "label": "Center",
@@ -1250,7 +1272,7 @@
             "Sage": "#6"
           },
           "pdf_page": 3,
-          "note": "Paula v2 Options #4–#6 · center · fabric selects colorway page"
+          "note": "Paula v2 Options #4\u2013#6 \u00b7 center \u00b7 fabric selects colorway page"
         },
         "lower_right_center": {
           "label": "Lower right center",
@@ -1268,7 +1290,7 @@
             "Sage": "#9"
           },
           "pdf_page": 6,
-          "note": "Paula v2 Options #7–#9 · lower right center · fabric selects colorway page"
+          "note": "Paula v2 Options #7\u2013#9 \u00b7 lower right center \u00b7 fabric selects colorway page"
         }
       },
       "artwork_width_cm": 13.3,
@@ -1277,7 +1299,7 @@
       "features": [
         "Artwork placement: Upper center, Center, Lower right center",
         "Fabric color selects Paula v2 colorway page within each placement trio",
-        "Static worksheet extract — layout geometry from mapped Option page"
+        "Static worksheet extract \u2014 layout geometry from mapped Option page"
       ],
       "core_colors": [
         "Black (NRF 001)",
@@ -1298,7 +1320,7 @@
       "family": "hat",
       "worksheet_layout": "hat",
       "canopy_panels": 1,
-      "opening": "—",
+      "opening": "\u2014",
       "page_size_pts": [
         2125.98,
         3259.84
@@ -1310,14 +1332,14 @@
           "callout": "side placement",
           "width_cm": 2.4,
           "height_cm": 2.4,
-          "note": "Hats-Mockups.pdf Side View Mockup · 2.4 × 2.4 cm"
+          "note": "Hats-Mockups.pdf Side View Mockup \u00b7 2.4 \u00d7 2.4 cm"
         },
         "front_view": {
           "label": "Front view",
           "callout": "front placement",
           "width_cm": 2.5,
           "height_cm": 2.5,
-          "note": "Hats-Mockups.pdf Front View Mockup · 25 × 25 mm"
+          "note": "Hats-Mockups.pdf Front View Mockup \u00b7 25 \u00d7 25 mm"
         }
       },
       "artwork_width_cm": 2.4,
@@ -1325,7 +1347,7 @@
       "features": [
         "Artwork placement: Side view, Front view",
         "Fabric color selects Hats-Mockups.pdf colorway page within each placement pair",
-        "Static worksheet extract — Paula 1:1 page map"
+        "Static worksheet extract \u2014 Paula 1:1 page map"
       ],
       "core_colors": [
         "Navy (NRF 411)",
@@ -1346,7 +1368,7 @@
       "family": "poncho",
       "worksheet_layout": "poncho",
       "canopy_panels": 1,
-      "opening": "—",
+      "opening": "\u2014",
       "page_size_pts": [
         2125.98,
         3259.84
@@ -1358,14 +1380,14 @@
           "callout": "Upper right chest",
           "width_cm": 7.0,
           "height_cm": 7.0,
-          "note": "Ponchos-Mockups.pdf Front View Mockup · Graphic Sample 7 × 7 cm"
+          "note": "Ponchos-Mockups.pdf Front View Mockup \u00b7 Graphic Sample 7 \u00d7 7 cm"
         },
         "back_view": {
           "label": "Back view",
           "callout": "Back",
           "width_cm": 7.0,
           "height_cm": 7.0,
-          "note": "Ponchos-Mockups.pdf Back View Mockup · Graphic Sample Option #2"
+          "note": "Ponchos-Mockups.pdf Back View Mockup \u00b7 Graphic Sample Option #2"
         }
       },
       "artwork_width_cm": 7.0,
@@ -1373,7 +1395,7 @@
       "features": [
         "Artwork placement: Front view (upper right chest), Back view",
         "Fabric color selects Ponchos-Mockups.pdf colorway page within each placement pair",
-        "Static worksheet extract — Paula 1:1 page map"
+        "Static worksheet extract \u2014 Paula 1:1 page map"
       ],
       "core_colors": [
         "Navy (NRF 411)",
@@ -1396,7 +1418,7 @@
       "family": "sun_shirt",
       "worksheet_layout": "sun_shirt",
       "canopy_panels": 1,
-      "opening": "—",
+      "opening": "\u2014",
       "page_size_pts": [
         2125.98,
         3259.84
@@ -1408,7 +1430,7 @@
           "callout": "Upper left chest area on the front only",
           "width_cm": 4.1,
           "height_cm": 4.1,
-          "note": "Sun-Shirts-Mockups.pdf Front View Mockup · Graphic Sample 41 × 41 mm"
+          "note": "Sun-Shirts-Mockups.pdf Front View Mockup \u00b7 Graphic Sample 41 \u00d7 41 mm"
         }
       },
       "artwork_width_cm": 4.1,
@@ -1416,7 +1438,7 @@
       "features": [
         "Artwork placement: Front view (upper left chest) only",
         "Fabric color selects Sun-Shirts-Mockups.pdf colorway page for HS01",
-        "Static worksheet extract — Paula 1:1 page map"
+        "Static worksheet extract \u2014 Paula 1:1 page map"
       ],
       "core_colors": [
         "White (NRF 100)",
@@ -1439,7 +1461,7 @@
       "family": "sun_shirt",
       "worksheet_layout": "sun_shirt",
       "canopy_panels": 1,
-      "opening": "—",
+      "opening": "\u2014",
       "page_size_pts": [
         2125.98,
         3259.84
@@ -1451,7 +1473,7 @@
           "callout": "Upper left chest area on the front only",
           "width_cm": 4.1,
           "height_cm": 4.1,
-          "note": "Sun-Shirts-Mockups.pdf Front View Mockup · Graphic Sample 41 × 41 mm"
+          "note": "Sun-Shirts-Mockups.pdf Front View Mockup \u00b7 Graphic Sample 41 \u00d7 41 mm"
         }
       },
       "artwork_width_cm": 4.1,
@@ -1459,7 +1481,7 @@
       "features": [
         "Artwork placement: Front view (upper left chest) only",
         "Fabric color selects Sun-Shirts-Mockups.pdf colorway page for BS01",
-        "Static worksheet extract — Paula 1:1 page map"
+        "Static worksheet extract \u2014 Paula 1:1 page map"
       ],
       "core_colors": [
         "White (NRF 100)",

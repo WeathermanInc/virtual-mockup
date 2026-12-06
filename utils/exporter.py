@@ -28,7 +28,9 @@ from .catalog import (
     resolve_hat_placement,
     resolve_poncho_placement,
     resolve_sun_shirt_placement,
+    resolve_umbrella_logo_fit,
     style_family,
+    umbrella_panel_printable,
 )
 from .renderer import (
     FABRIC_COLORS,
@@ -296,7 +298,7 @@ PAGE_SPEC: dict[int, dict] = {
             # Closed-sleeve wordmark — clone neighboring fabric after recolor (no rectangle).
             # Box/cover stop short of the tip/ferrule so the stamp stays on sleeve fabric.
             {"box": (620, 1410, 150, 24), "cover": (560, 1385, 260, 75), "erase": "sleeve"},
-            # Flat panel sample — stamp in the 21.6×10 cm artwork band.
+            # Flat panel sample — stamp in Paula's designated printable band.
             # Cover clears baked Proper + Weatherman only; trap body is recolored
             # so outer borders and width/height dimension callouts stay intact.
             {
@@ -349,17 +351,30 @@ PAGE_SPEC: dict[int, dict] = {
             "logo_height": {
                 "box": (1688.0, 2544.0, 60.0, 86.0),
                 "rotate": 90,
-                "field": "logo_height_cm",
+                "field": "ideal_height_cm",
+                "fallback_field": "logo_height_cm",
             },
             "logo_offset": {
                 "box": (1688.0, 2764.0, 60.0, 100.0),
                 "rotate": 90,
-                "field": "logo_bottom_offset_cm",
+                "field": "printable_bottom_margin_cm",
+                "fallback_field": "logo_bottom_offset_cm",
             },
             "bottom_width": {
                 "box": (994.0, 3003.0, 140.0, 58.0),
                 "rotate": 0,
                 "field": "bottom_cm",
+            },
+            # Active stamped size + designated printable limits (Paula sheet).
+            "stamped_size": {
+                "box": (740.0, 2018.0, 560.0, 36.0),
+                "rotate": 0,
+                "kind": "stamped",
+            },
+            "printable_limits": {
+                "box": (740.0, 2050.0, 720.0, 36.0),
+                "rotate": 0,
+                "kind": "printable",
             },
         },
         "colors": {
@@ -392,6 +407,20 @@ PAGE_SPEC: dict[int, dict] = {
             },
         ],
         "chip": (1300, 50, 618, 168),
+        "panel_dim_callouts": {
+            "font_pt": 28.0,
+            "font": "Barlow-Regular.ttf",
+            "stamped_size": {
+                "box": (790.0, 2390.0, 560.0, 36.0),
+                "rotate": 0,
+                "kind": "stamped",
+            },
+            "printable_limits": {
+                "box": (790.0, 2620.0, 560.0, 36.0),
+                "rotate": 0,
+                "kind": "printable",
+            },
+        },
         "colors": {
             "logo_swatch": (118, 667, 80, 36),
             "logo_label": (202, 663, 250, 38),
@@ -3126,11 +3155,16 @@ class WorksheetExporter:
                     if skip_lifestyle_stamp and erase in {"photo", "sleeve"}:
                         # Client mark already composited into synthetic lifestyle.
                         continue
-                    self._stamp_logo(page, slot, mark, fabric, erase=False)
+                    stamp_slot = slot
+                    if family == "umbrella" and erase == "flat":
+                        stamp_slot = self._umbrella_flat_slot_with_fit(
+                            slot, job, mark
+                        )
+                    self._stamp_logo(page, stamp_slot, mark, fabric, erase=False)
             self._stamp_colors(page, spec, job)
             self._stamp_header(page, spec, job)
             if family == "umbrella":
-                self._stamp_umbrella_panel_dims(page, spec, job)
+                self._stamp_umbrella_panel_dims(page, spec, job, mark=mark)
             # Wipe residual ghost text/lines beside white page ground (umbrella panel).
             for wipe in spec.get("white_wipes") or []:
                 self._fill_cover(page, wipe, (255, 255, 255))
@@ -3148,6 +3182,48 @@ class WorksheetExporter:
             if key in UMBRELLA_GEOMETRY_OVERRIDE and style_family(key) == "umbrella":
                 return key
         return None
+
+    @staticmethod
+    def _umbrella_product_key_for_page(job: JobSpec, page_no: int | None = None) -> str | None:
+        """Active umbrella style for the worksheet page (panel dims / flat fit)."""
+        for key in job.product_keys:
+            if style_family(key) != "umbrella":
+                continue
+            pages = STYLE_PAGES.get(key) or []
+            if page_no is None or page_no in pages or not pages:
+                return key
+        return next(
+            (k for k in job.product_keys if style_family(k) == "umbrella"),
+            None,
+        )
+
+    def _umbrella_flat_slot_with_fit(
+        self,
+        slot: dict,
+        job: JobSpec,
+        mark: PILImage.Image,
+    ) -> dict:
+        """Scale flat-panel stamp box to Paula max-width / ideal-height sizing."""
+        product_key = self._umbrella_product_key_for_page(job)
+        if not product_key or mark.width < 1 or mark.height < 1:
+            return slot
+        printable = umbrella_panel_printable(product_key)
+        stamp_w, stamp_h, applied = resolve_umbrella_logo_fit(
+            float(mark.width),
+            float(mark.height),
+            max_width_cm=printable["max_width_cm"],
+            zone_height_cm=printable["zone_height_cm"],
+            ideal_height_cm=printable["ideal_height_cm"],
+            mode=str(getattr(job, "logo_fit_mode", None) or "auto"),
+        )
+        out = dict(slot)
+        out["fit_cm"] = (stamp_w, stamp_h)
+        out["zone_cm"] = (
+            printable["max_width_cm"],
+            printable["zone_height_cm"],
+        )
+        out["fit_applied"] = applied
+        return out
 
     @staticmethod
     def _is_light_fabric(fabric: tuple[int, int, int]) -> bool:
@@ -3211,6 +3287,7 @@ class WorksheetExporter:
                 panels,
                 mode,
                 size=(max(200, fw), max(200, fh)),
+                fit_mode=str(getattr(job, "logo_fit_mode", None) or "auto"),
             )
             # Center the synthetic canopy in the wiped Front View frame.
             px = fx + (fw - front.width) // 2
@@ -3343,8 +3420,40 @@ class WorksheetExporter:
                 outline = (255, 255, 255) if ink_lum < 128.0 else (120, 120, 120)
 
         pad = float(slot.get("fit_pad") or 0.0)
-        fit_w = max(1, int(round((w - outline_px * 2) * (1.0 - pad))))
-        fit_h = max(1, int(round((h - outline_px * 2) * (1.0 - pad))))
+        fit_cm = slot.get("fit_cm")
+        zone_cm = slot.get("zone_cm")
+        if (
+            fit_cm
+            and zone_cm
+            and len(fit_cm) == 2
+            and len(zone_cm) == 2
+            and float(zone_cm[0]) > 0
+            and float(zone_cm[1]) > 0
+        ):
+            # Paula printable sizing: scale stamp relative to designated zone box.
+            fit_w = max(
+                1,
+                int(
+                    round(
+                        (w - outline_px * 2)
+                        * (float(fit_cm[0]) / float(zone_cm[0]))
+                        * (1.0 - pad)
+                    )
+                ),
+            )
+            fit_h = max(
+                1,
+                int(
+                    round(
+                        (h - outline_px * 2)
+                        * (float(fit_cm[1]) / float(zone_cm[1]))
+                        * (1.0 - pad)
+                    )
+                ),
+            )
+        else:
+            fit_w = max(1, int(round((w - outline_px * 2) * (1.0 - pad))))
+            fit_h = max(1, int(round((h - outline_px * 2) * (1.0 - pad))))
         # Uniform scale: min(fit_w/w, fit_h/h) — preserves kerning / glyph aspect.
         crisp = bool(slot.get("crisp")) or erase_mode == "flat"
         crisp_thr = int(slot.get("crisp_threshold") or (160 if erase_mode == "flat" else 96))
@@ -4016,7 +4125,11 @@ class WorksheetExporter:
         return f"{float(value):.1f} cm"
 
     def _stamp_umbrella_panel_dims(
-        self, page: PILImage.Image, spec: dict, job: JobSpec
+        self,
+        page: PILImage.Image,
+        spec: dict,
+        job: JobSpec,
+        mark: PILImage.Image | None = None,
     ) -> None:
         """Wipe baked Walk Panel Sample cm callouts; stamp active style catalog dims."""
         callouts = spec.get("panel_dim_callouts")
@@ -4030,11 +4143,25 @@ class WorksheetExporter:
             ),
             None,
         )
+        if product_key is None:
+            product_key = self._umbrella_product_key_for_page(job)
         if not product_key:
             return
         panel = (product_specs().get(product_key) or {}).get("panel") or {}
         if not panel:
             return
+        printable = umbrella_panel_printable(product_key)
+        stamped_cm: tuple[float, float] | None = None
+        if mark is not None and mark.width > 0 and mark.height > 0:
+            sw, sh, _applied = resolve_umbrella_logo_fit(
+                float(mark.width),
+                float(mark.height),
+                max_width_cm=printable["max_width_cm"],
+                zone_height_cm=printable["zone_height_cm"],
+                ideal_height_cm=printable["ideal_height_cm"],
+                mode=str(getattr(job, "logo_fit_mode", None) or "auto"),
+            )
+            stamped_cm = (sw, sh)
 
         font_name = str(callouts.get("font") or "Barlow-Regular.ttf")
         font_pt = float(callouts.get("font_pt") or 34.0)
@@ -4045,15 +4172,41 @@ class WorksheetExporter:
         for key, meta in callouts.items():
             if key in {"font", "font_pt"} or not isinstance(meta, dict):
                 continue
-            field = str(meta.get("field") or "")
             box = meta.get("box")
-            if not field or not box or field not in panel:
+            if not box:
                 continue
-            try:
-                value = float(panel[field])
-            except (TypeError, ValueError):
+            kind = str(meta.get("kind") or "")
+            text = ""
+            if kind == "stamped":
+                if stamped_cm is None:
+                    continue
+                text = (
+                    f"Artwork {self._fmt_cm(stamped_cm[0]).replace(' cm', '')} × "
+                    f"{self._fmt_cm(stamped_cm[1])}"
+                )
+            elif kind == "printable":
+                text = (
+                    f"Printable ≤ {self._fmt_cm(printable['max_width_cm']).replace(' cm', '')} × "
+                    f"{self._fmt_cm(printable['zone_height_cm'])} "
+                    f"(ideal {self._fmt_cm(printable['ideal_height_cm'])})"
+                )
+            else:
+                field = str(meta.get("field") or "")
+                fallback = str(meta.get("fallback_field") or "")
+                value = None
+                for candidate in (field, fallback):
+                    if not candidate or candidate not in panel:
+                        continue
+                    try:
+                        value = float(panel[candidate])
+                        break
+                    except (TypeError, ValueError):
+                        continue
+                if value is None:
+                    continue
+                text = self._fmt_panel_cm(value)
+            if not text:
                 continue
-            text = self._fmt_panel_cm(value)
             rotate = float(meta.get("rotate") or 0.0)
             x, y, w, h = _pts(box)
             # Extra pad kills Walk AA fringe (21.6 / 26.5 / 43.5 / 6 / 10).
