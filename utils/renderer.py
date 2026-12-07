@@ -824,18 +824,11 @@ class MockupRenderer:
         ]
         draw.line(inset + [inset[0]], fill=shade_color(fabric_rgb, 1.25) + (180,), width=max(2, w // 180))
 
-        # Paula printable zone — clamped inside the trap (see artwork_box).
-        ax, ay, aw, ah = self.artwork_box(product_key)
-        zone = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        zone_fill = shade_color(fabric_rgb, 0.82 if sum(fabric_rgb) > 200 else 1.18)
-        ImageDraw.Draw(zone).rectangle(
-            (ax, ay, ax + aw, ay + ah),
-            fill=zone_fill + (210,),
-        )
-        img = Image.alpha_composite(img, zone)
-
+        # No filled printable plate — Paula max/ideal are stamped as callouts only.
+        # A solid grey zone reads as artwork overlapping the trap (esp. white fills).
         if logo is not None:
             mark = self.prepare_logo(logo, knockout)
+            ax, ay, aw, ah = self.artwork_box(product_key)
             fitted, _cm, _mode = self.fit_umbrella_logo(product_key, mark, fit_mode=fit_mode)
             lx = ax + (aw - fitted.width) // 2
             ly = ay + (ah - fitted.height) // 2
