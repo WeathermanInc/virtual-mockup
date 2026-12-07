@@ -124,7 +124,14 @@ WALK_PANEL_POLY: list[tuple[float, float]] = [
 UMBRELLA_GEOMETRY_OVERRIDE: dict[str, dict[str, tuple[float, float, float, float]]] = {}
 
 # Page-1 Top View schematic (PDF pts) — protect from fabric recolor / restore ink.
-UMBRELLA_TOPVIEW_REGION: tuple[float, float, float, float] = (1180.0, 640.0, 820.0, 580.0)
+UMBRELLA_TOPVIEW_REGION: tuple[float, float, float, float] = (1160.0, 620.0, 860.0, 620.0)
+# Closing-strap mid-grey plates only (do not include WM — that sits on south seams).
+UMBRELLA_TOPVIEW_STRAP_WIPES: tuple[tuple[float, float, float, float], ...] = (
+    (1525.0, 785.0, 110.0, 30.0),
+    (1525.0, 868.0, 105.0, 30.0),
+)
+# Tight cover over the twin New WM Canopy Logo icons (south panel).
+UMBRELLA_TOPVIEW_WM_ICON: tuple[float, float, float, float] = (1505.0, 1072.0, 90.0, 42.0)
 
 PAGE_TITLES: dict[int, str] = {
     1: "Walk",
@@ -3183,6 +3190,9 @@ class WorksheetExporter:
                 self._clear_umbrella_topview_placeholders(page, spec, fabric)
                 # Re-ink Top View seams after light-fabric strap wipes.
                 self._reinforce_umbrella_topview_ink(page, base, fabric)
+                # WM icons sit on the south rim — wipe only after seams are navy.
+                if self._is_light_fabric(fabric):
+                    self._wipe_topview_dark_icons(page, UMBRELLA_TOPVIEW_WM_ICON)
             skip_lifestyle_stamp = False
             if geometry_key:
                 overlaid = self._overlay_umbrella_product_geometry(
@@ -3318,23 +3328,16 @@ class WorksheetExporter:
         spec: dict,
         fabric: tuple[int, int, int],
     ) -> None:
-        """On light fabrics, wipe baked Top View strap / WM fills to page white.
+        """On light fabrics, wipe Closing Strap mid-grey fills only.
 
-        Mid-grey only — never a large solid rect (that erased radial seam ink and
-        made the Top View form disappear on White).
+        WM icons are cleared *after* seam reinforce — wiping them first (and
+        skipping that cover in reinforce) erased the south-panel ribs.
         """
         if not self._is_light_fabric(fabric):
             return
-        # Measured on assets/templates/official/page-1.png Top View (PDF pts).
-        boxes = spec.get("topview_light_wipes") or [
-            (1525.0, 785.0, 110.0, 30.0),   # closing strap upper
-            (1525.0, 868.0, 105.0, 30.0),   # closing strap lower
-            (1488.0, 1065.0, 120.0, 55.0),  # new WM canopy logo pair (tight)
-        ]
+        boxes = spec.get("topview_light_wipes") or list(UMBRELLA_TOPVIEW_STRAP_WIPES)
         for box in boxes:
             self._wipe_topview_midgrey(page, tuple(float(v) for v in box))
-            # WM icons are darker than mid-grey — blank residual dark glyphs.
-            self._wipe_topview_dark_icons(page, tuple(float(v) for v in box))
 
     def _fill_umbrella_panel_poly(
 
@@ -4030,7 +4033,10 @@ class WorksheetExporter:
         page: PILImage.Image,
         cover: tuple[float, float, float, float],
     ) -> None:
-        """Blank dark WM canopy icons inside a tight cover (not seam line-art)."""
+        """Blank compact WM canopy icons without cutting south-panel seam strokes.
+
+        Keeps thin elongated ink (ribs / rim) and only clears squat icon blobs.
+        """
         import cv2
         import numpy as np
 
@@ -4042,15 +4048,28 @@ class WorksheetExporter:
         crop = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"))
         lum = crop.mean(axis=2)
         chroma = crop.max(axis=2) - crop.min(axis=2)
-        # Compact dark glyphs — exclude long thin seam strokes via morphology.
-        dark = ((chroma < 55) & (lum < 200) & (lum > 20)).astype(np.uint8) * 255
+        dark = ((chroma < 70) & (lum < 210) & (lum > 15)).astype(np.uint8) * 255
         if int(dark.max()) == 0:
             return
-        dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-        dark = cv2.dilate(dark, np.ones((3, 3), np.uint8), iterations=1)
-        if int(dark.max()) == 0:
+        # Break thin seam bridges so connected-component filter can drop ribs.
+        dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+        n_labels, labels, stats, _ = cv2.connectedComponentsWithStats(dark, connectivity=8)
+        keep = np.zeros_like(dark)
+        for i in range(1, n_labels):
+            bw = int(stats[i, cv2.CC_STAT_WIDTH])
+            bh = int(stats[i, cv2.CC_STAT_HEIGHT])
+            area = int(stats[i, cv2.CC_STAT_AREA])
+            # Icons are compact squarish blobs; seams are long/thin.
+            if area < 12 or area > 900:
+                continue
+            aspect = max(bw, bh) / max(1, min(bw, bh))
+            if aspect > 3.2:
+                continue
+            keep[labels == i] = 255
+        if int(keep.max()) == 0:
             return
-        crop[dark > 0] = (255, 255, 255)
+        keep = cv2.dilate(keep, np.ones((2, 2), np.uint8), iterations=1)
+        crop[keep > 0] = (255, 255, 255)
         page.paste(PILImage.fromarray(crop), (x0, y0))
 
     def _reinforce_umbrella_topview_ink(
@@ -4061,9 +4080,8 @@ class WorksheetExporter:
     ) -> None:
         """Restore navy Top View seam strokes on light fabrics.
 
-        White fabric recolor used to tint schematic ink toward fabric RGB. Left
-        ribs were still mid-grey after a tight lum&lt;140 restore — pull AA
-        fringes too, thicken one pixel, then promote leftover faint strokes.
+        Re-stamps the full octagon (including south rim) from the pre-recolor
+        plate. Closing-strap plates stay wiped; WM icons are cleared afterward.
         """
         import cv2
         import numpy as np
@@ -4080,16 +4098,12 @@ class WorksheetExporter:
         dst = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"))
         lum = src.mean(axis=2)
         chroma = src.max(axis=2) - src.min(axis=2)
-        # Include AA fringe (was ~lum 150–205) so left ribs don't stay washed.
-        ink = (lum < 205) & (chroma < 110)
+        # Include AA fringe so washed ribs don't stay mid-grey.
+        ink = (lum < 210) & (chroma < 120)
         # Mid-grey Closing Strap fills — dense plates, not thin seam AA.
         strap_fill = (lum > 168) & (lum < 215) & (chroma < 40)
         skip = np.zeros(lum.shape, dtype=bool)
-        for box in (
-            (1525.0, 785.0, 110.0, 30.0),
-            (1525.0, 868.0, 105.0, 30.0),
-            (1488.0, 1065.0, 120.0, 55.0),
-        ):
+        for box in UMBRELLA_TOPVIEW_STRAP_WIPES:
             bx, by, bw, bh = _pts(box)
             sx0, sy0 = max(0, bx - x0), max(0, by - y0)
             sx1 = min(skip.shape[1], bx + bw - x0)
@@ -4099,16 +4113,16 @@ class WorksheetExporter:
         ink = ink & (~skip) & (~strap_fill)
         if not ink.any():
             return
-        # Slight thicken so ribs read on white page ground.
-        mask = cv2.dilate(ink.astype(np.uint8) * 255, np.ones((3, 3), np.uint8), iterations=1)
+        # Thicken so the full octagon reads evenly on white (incl. south rim).
+        mask = cv2.dilate(ink.astype(np.uint8) * 255, np.ones((3, 3), np.uint8), iterations=2)
         paint = (mask > 0) & (~skip) & (~strap_fill)
         navy = np.array(NAVY, dtype=np.uint8)
         dst[paint] = navy
-        # Promote residual faint strokes still on the page (wipe AA crumbs).
+        # Promote residual faint strokes still on the page.
         dst_lum = dst.mean(axis=2)
         dst_chroma = dst.max(axis=2) - dst.min(axis=2)
-        faint = (dst_lum > 120) & (dst_lum < 235) & (dst_chroma < 55) & (~skip)
-        near = cv2.dilate(paint.astype(np.uint8) * 255, np.ones((5, 5), np.uint8), iterations=1) > 0
+        faint = (dst_lum > 110) & (dst_lum < 240) & (dst_chroma < 60) & (~skip)
+        near = cv2.dilate(paint.astype(np.uint8) * 255, np.ones((7, 7), np.uint8), iterations=1) > 0
         promote = faint & near & (~strap_fill)
         if promote.any():
             dst[promote] = navy
