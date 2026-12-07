@@ -3289,10 +3289,9 @@ class WorksheetExporter:
             if not cover:
                 continue
             if erase in {"photo", "sleeve"}:
-                try:
-                    self._inpaint_cover(page, cover)
-                except Exception:
-                    self._heal_pale_rows(page, cover)
+                # Local canopy clone — catalog RGB fill reads as a white plate;
+                # pure inpaint leaves Proper ink on white fabric.
+                self._heal_light_photo_mark(page, cover, fabric)
                 continue
             self._fill_cover(page, cover, fabric)
 
@@ -3407,16 +3406,9 @@ class WorksheetExporter:
         cover = slot.get("cover") or slot.get("box")
         if not cover or erase in {"none", ""}:
             return
-        # Light fabrics: solid cover fills read as white marks on shaded canopy.
-        # Inpaint / row-heal instead; ink still force-fills (Proper bevels).
+        # Light fabrics: clone local canopy into the mark box (no flat plate).
         if erase in {"photo", "sleeve"} and self._is_light_fabric(fabric):
-            try:
-                if erase == "photo":
-                    self._inpaint_cover(page, cover)
-                else:
-                    self._heal_pale_rows(page, cover)
-            except Exception:
-                self._inpaint_cover(page, cover)
+            self._heal_light_photo_mark(page, cover, fabric)
             return
         if erase == "ink" and self._is_light_fabric(fabric):
             self._fill_cover(page, cover, fabric)
@@ -3854,7 +3846,58 @@ class WorksheetExporter:
         draw = ImageDraw.Draw(page)
         draw.polygon(pts, fill=fabric + (255,))
 
+    def _heal_light_photo_mark(
+        self,
+        page: PILImage.Image,
+        cover: tuple[float, float, float, float],
+        fabric: tuple[int, int, int],
+    ) -> None:
+        """Remove Proper / weatherman on light canopies without a flat wipe plate.
+
+        Fills the cover with the median color of a ring just outside the box so
+        shading matches the surrounding panel, then soft-inpaints residual ink.
+        """
+        import numpy as np
+
+        x, y, w, h = _pts(cover)
+        x0, y0 = max(0, x), max(0, y)
+        x1, y1 = min(page.width, x + w), min(page.height, y + h)
+        if x1 - x0 < 8 or y1 - y0 < 8:
+            return
+        pad = max(12, int(round(18 * SCALE)))
+        sx0, sy0 = max(0, x0 - pad), max(0, y0 - pad)
+        sx1, sy1 = min(page.width, x1 + pad), min(page.height, y1 + pad)
+        ring = np.array(page.crop((sx0, sy0, sx1, sy1)).convert("RGB")).astype(np.float32)
+        # Mask out the cover interior so we only sample canopy around it.
+        ry0, rx0 = y0 - sy0, x0 - sx0
+        ry1, rx1 = y1 - sy0, x1 - sx0
+        interior = np.zeros(ring.shape[:2], dtype=bool)
+        interior[ry0:ry1, rx0:rx1] = True
+        lum = ring.mean(axis=2)
+        chroma = ring.max(axis=2) - ring.min(axis=2)
+        # Canopy body: not page-white, not pure ink.
+        body = (~interior) & (lum > 40) & (lum < 250) & (chroma < 55)
+        if int(body.sum()) < 24:
+            body = (~interior) & (lum > 40) & (lum < 252)
+        local = (
+            np.median(ring[body], axis=0)
+            if int(body.sum()) >= 16
+            else np.array(fabric, dtype=np.float32)
+        )
+        fill = (
+            int(round(float(local[0]))),
+            int(round(float(local[1]))),
+            int(round(float(local[2]))),
+        )
+        self._fill_cover(page, cover, fill)
+        # Soft-heal any remaining edge crumbs.
+        try:
+            self._inpaint_cover(page, cover)
+        except Exception:
+            pass
+
     def _blank_photo_logo_zone(
+
         self,
         page: PILImage.Image,
         cover: tuple[float, float, float, float],
