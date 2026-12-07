@@ -123,6 +123,9 @@ WALK_PANEL_POLY: list[tuple[float, float]] = [
 # Panel Sample grey plate is still cleared via WALK_PANEL_POLY.
 UMBRELLA_GEOMETRY_OVERRIDE: dict[str, dict[str, tuple[float, float, float, float]]] = {}
 
+# Page-1 Top View schematic (PDF pts) — protect from fabric recolor / restore ink.
+UMBRELLA_TOPVIEW_REGION: tuple[float, float, float, float] = (1180.0, 640.0, 820.0, 580.0)
+
 PAGE_TITLES: dict[int, str] = {
     1: "Walk",
     2: "Golf Essential",
@@ -3084,12 +3087,20 @@ class WorksheetExporter:
                         max_lum=125,
                     )
             elif fabric != black:
+                # Top View is navy line-art on paper — never shift it toward fabric
+                # (white recolor washed seams to ~lum 200 and the form disappeared).
+                exclude = (
+                    [UMBRELLA_TOPVIEW_REGION]
+                    if family == "umbrella"
+                    else None
+                )
                 page = self._recolor_fabric(
                     page,
                     fabric,
                     regions=spec.get("recolor_regions"),
                     polygons=spec.get("recolor_polys"),
                     max_lum=float(spec.get("recolor_max_lum") or 95),
+                    exclude_regions=exclude,
                 )
             # Artwork preview: high-contrast canvas from logo print color (all families).
             for slot in spec["logos"]:
@@ -3170,6 +3181,8 @@ class WorksheetExporter:
                 # Always clear the Walk Panel Sample grey artwork plate to fabric.
                 self._fill_umbrella_panel_poly(page, spec, fabric)
                 self._clear_umbrella_topview_placeholders(page, spec, fabric)
+                # Re-ink Top View seams after light-fabric strap wipes.
+                self._reinforce_umbrella_topview_ink(page, base, fabric)
             skip_lifestyle_stamp = False
             if geometry_key:
                 overlaid = self._overlay_umbrella_product_geometry(
@@ -3305,26 +3318,24 @@ class WorksheetExporter:
         spec: dict,
         fabric: tuple[int, int, int],
     ) -> None:
-        """On light fabrics, wipe baked Top View strap / logo fills to page white.
+        """On light fabrics, wipe baked Top View strap / WM fills to page white.
 
-        Walk-plate Closing Straps are mid-grey fills. ``_inpaint_cover`` skips
-        near-white paper so those bars survived — solid page-white covers them.
+        Mid-grey only — never a large solid rect (that erased radial seam ink and
+        made the Top View form disappear on White).
         """
         if not self._is_light_fabric(fabric):
             return
         # Measured on assets/templates/official/page-1.png Top View (PDF pts).
         boxes = spec.get("topview_light_wipes") or [
-            (1525.0, 785.0, 110.0, 30.0),   # closing strap upper (+ AA pad)
+            (1525.0, 785.0, 110.0, 30.0),   # closing strap upper
             (1525.0, 868.0, 105.0, 30.0),   # closing strap lower
-            (1625.0, 760.0, 120.0, 160.0),  # company logo outline / gore
-            (1475.0, 1055.0, 150.0, 160.0), # new WM canopy logo pair
+            (1488.0, 1065.0, 120.0, 55.0),  # new WM canopy logo pair (tight)
         ]
-        white = (255, 255, 255)
         for box in boxes:
-            self._fill_cover(page, tuple(float(v) for v in box), white)
-        # Mid-grey crumbs only (keeps navy seam line-art).
-        self._wipe_topview_midgrey(page, (1500.0, 760.0, 360.0, 200.0))
-        self._wipe_topview_midgrey(page, (1470.0, 1045.0, 170.0, 180.0))
+            self._wipe_topview_midgrey(page, tuple(float(v) for v in box))
+            # WM icons are darker than mid-grey — blank residual dark glyphs.
+            self._wipe_topview_dark_icons(page, tuple(float(v) for v in box))
+        self._wipe_topview_midgrey(page, (1500.0, 760.0, 280.0, 160.0))
 
     def _fill_umbrella_panel_poly(
 
@@ -4015,6 +4026,81 @@ class WorksheetExporter:
         crop[plate] = (255, 255, 255)
         page.paste(PILImage.fromarray(crop), (x0, y0))
 
+    def _wipe_topview_dark_icons(
+        self,
+        page: PILImage.Image,
+        cover: tuple[float, float, float, float],
+    ) -> None:
+        """Blank dark WM canopy icons inside a tight cover (not seam line-art)."""
+        import cv2
+        import numpy as np
+
+        x, y, w, h = _pts(cover)
+        x0, y0 = max(0, x), max(0, y)
+        x1, y1 = min(page.width, x + w), min(page.height, y + h)
+        if x1 - x0 < 4 or y1 - y0 < 4:
+            return
+        crop = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"))
+        lum = crop.mean(axis=2)
+        chroma = crop.max(axis=2) - crop.min(axis=2)
+        # Compact dark glyphs — exclude long thin seam strokes via morphology.
+        dark = ((chroma < 55) & (lum < 200) & (lum > 20)).astype(np.uint8) * 255
+        if int(dark.max()) == 0:
+            return
+        dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        dark = cv2.dilate(dark, np.ones((3, 3), np.uint8), iterations=1)
+        if int(dark.max()) == 0:
+            return
+        crop[dark > 0] = (255, 255, 255)
+        page.paste(PILImage.fromarray(crop), (x0, y0))
+
+    def _reinforce_umbrella_topview_ink(
+        self,
+        page: PILImage.Image,
+        base: PILImage.Image,
+        fabric: tuple[int, int, int],
+    ) -> None:
+        """Restore navy Top View seam strokes on light fabrics.
+
+        White fabric recolor used to tint schematic ink toward fabric RGB. Even
+        with the region excluded, strap wipes can nick AA edges — re-stamp dark
+        ink from the pre-recolor plate so the octagon reads clearly.
+        """
+        import numpy as np
+
+        if not self._is_light_fabric(fabric):
+            return
+        x, y, w, h = _pts(UMBRELLA_TOPVIEW_REGION)
+        x0, y0 = max(0, x), max(0, y)
+        x1 = min(page.width, min(base.width, x + w))
+        y1 = min(page.height, min(base.height, y + h))
+        if x1 - x0 < 16 or y1 - y0 < 16:
+            return
+        src = np.array(base.crop((x0, y0, x1, y1)).convert("RGB"))
+        dst = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"))
+        lum = src.mean(axis=2)
+        chroma = src.max(axis=2) - src.min(axis=2)
+        # True seam / callout ink (not mid-grey strap plates, not WM icons zone).
+        ink = (lum < 140) & (chroma < 90)
+        # Keep Closing Strap / WM icon covers wiped (no ink restore there).
+        skip = np.zeros(lum.shape, dtype=bool)
+        for box in (
+            (1525.0, 785.0, 110.0, 30.0),
+            (1525.0, 868.0, 105.0, 30.0),
+            (1488.0, 1065.0, 120.0, 55.0),
+        ):
+            bx, by, bw, bh = _pts(box)
+            sx0, sy0 = max(0, bx - x0), max(0, by - y0)
+            sx1 = min(skip.shape[1], bx + bw - x0)
+            sy1 = min(skip.shape[0], by + bh - y0)
+            if sx1 > sx0 and sy1 > sy0:
+                skip[sy0:sy1, sx0:sx1] = True
+        ink &= ~skip
+        if not ink.any():
+            return
+        dst[ink] = np.array(NAVY, dtype=np.uint8)
+        page.paste(PILImage.fromarray(dst), (x0, y0))
+
     def _blank_photo_logo_zone(
 
         self,
@@ -4658,12 +4744,14 @@ class WorksheetExporter:
         regions: list[tuple[float, float, float, float]] | None = None,
         polygons: list[list[tuple[float, float]]] | None = None,
         max_lum: float = 95,
+        exclude_regions: list[tuple[float, float, float, float]] | None = None,
     ) -> PILImage.Image:
         """Shift near-black fabric pixels toward the selected color.
 
         Optional ``regions`` (axis-aligned) and ``polygons`` (PDF-point silhouettes)
         limit which pixels may change — used so backpack photo recolor cannot
         spill onto the model's coat, and line-art fills cover the full bag body.
+        ``exclude_regions`` blocks shifts (umbrella Top View schematic ink).
         """
         import cv2
         import numpy as np
@@ -4698,6 +4786,11 @@ class WorksheetExporter:
                 g_dom = rgb[:, :, 1].astype("int16") - np.maximum(rgb[:, :, 0], rgb[:, :, 2]).astype("int16")
                 fringe = poly_only & ((chroma >= 26) | (g_dom > 8))
                 mask &= ~fringe
+        if exclude_regions:
+            for box in exclude_regions:
+                x, y, w, h = _pts(box)
+                y1, x1 = min(mask.shape[0], y + h), min(mask.shape[1], x + w)
+                mask[max(0, y) : y1, max(0, x) : x1] = False
         if not mask.any():
             return page
         src = np.array(FABRIC_COLORS.get("Black (NRF 001)", (30, 30, 30)), dtype="int16")
