@@ -3335,7 +3335,6 @@ class WorksheetExporter:
             self._wipe_topview_midgrey(page, tuple(float(v) for v in box))
             # WM icons are darker than mid-grey — blank residual dark glyphs.
             self._wipe_topview_dark_icons(page, tuple(float(v) for v in box))
-        self._wipe_topview_midgrey(page, (1500.0, 760.0, 280.0, 160.0))
 
     def _fill_umbrella_panel_poly(
 
@@ -4062,10 +4061,11 @@ class WorksheetExporter:
     ) -> None:
         """Restore navy Top View seam strokes on light fabrics.
 
-        White fabric recolor used to tint schematic ink toward fabric RGB. Even
-        with the region excluded, strap wipes can nick AA edges — re-stamp dark
-        ink from the pre-recolor plate so the octagon reads clearly.
+        White fabric recolor used to tint schematic ink toward fabric RGB. Left
+        ribs were still mid-grey after a tight lum&lt;140 restore — pull AA
+        fringes too, thicken one pixel, then promote leftover faint strokes.
         """
+        import cv2
         import numpy as np
 
         if not self._is_light_fabric(fabric):
@@ -4080,9 +4080,10 @@ class WorksheetExporter:
         dst = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"))
         lum = src.mean(axis=2)
         chroma = src.max(axis=2) - src.min(axis=2)
-        # True seam / callout ink (not mid-grey strap plates, not WM icons zone).
-        ink = (lum < 140) & (chroma < 90)
-        # Keep Closing Strap / WM icon covers wiped (no ink restore there).
+        # Include AA fringe (was ~lum 150–205) so left ribs don't stay washed.
+        ink = (lum < 205) & (chroma < 110)
+        # Mid-grey Closing Strap fills — dense plates, not thin seam AA.
+        strap_fill = (lum > 168) & (lum < 215) & (chroma < 40)
         skip = np.zeros(lum.shape, dtype=bool)
         for box in (
             (1525.0, 785.0, 110.0, 30.0),
@@ -4095,10 +4096,22 @@ class WorksheetExporter:
             sy1 = min(skip.shape[0], by + bh - y0)
             if sx1 > sx0 and sy1 > sy0:
                 skip[sy0:sy1, sx0:sx1] = True
-        ink &= ~skip
+        ink = ink & (~skip) & (~strap_fill)
         if not ink.any():
             return
-        dst[ink] = np.array(NAVY, dtype=np.uint8)
+        # Slight thicken so ribs read on white page ground.
+        mask = cv2.dilate(ink.astype(np.uint8) * 255, np.ones((3, 3), np.uint8), iterations=1)
+        paint = (mask > 0) & (~skip) & (~strap_fill)
+        navy = np.array(NAVY, dtype=np.uint8)
+        dst[paint] = navy
+        # Promote residual faint strokes still on the page (wipe AA crumbs).
+        dst_lum = dst.mean(axis=2)
+        dst_chroma = dst.max(axis=2) - dst.min(axis=2)
+        faint = (dst_lum > 120) & (dst_lum < 235) & (dst_chroma < 55) & (~skip)
+        near = cv2.dilate(paint.astype(np.uint8) * 255, np.ones((5, 5), np.uint8), iterations=1) > 0
+        promote = faint & near & (~strap_fill)
+        if promote.any():
+            dst[promote] = navy
         page.paste(PILImage.fromarray(dst), (x0, y0))
 
     def _blank_photo_logo_zone(
