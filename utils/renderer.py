@@ -893,14 +893,23 @@ class MockupRenderer:
         ny = (yy - cy) / max(ry, 1)
         r2 = nx * nx + ny * ny
         mask = r2 <= 1.0
-        light = 0.52 + 0.48 * np.clip(-0.4 * nx - 0.55 * ny + 0.12, -1.0, 1.0)
+        # Light canopies need a higher floor — the dark-fabric curve crushed White
+        # (~242) to ~120 grey and made Proper wipe plates look like white marks.
+        fabric_lum = (fabric[0] + fabric[1] + fabric[2]) / 3.0
+        light_term = np.clip(-0.4 * nx - 0.55 * ny + 0.12, -1.0, 1.0)
+        if fabric_lum >= 200.0:
+            light = 0.94 + 0.06 * light_term
+            shade_lo, shade_hi = 0.88, 1.02
+        else:
+            light = 0.52 + 0.48 * light_term
+            shade_lo, shade_hi = 0.18, 1.15
         ang = (np.degrees(np.arctan2(ny, nx)) + 360.0) % 360.0
         # Front panel (index 0) is centered at 90° (down, toward the handle).
         rel = (ang - 90.0 + (180.0 / n_panels) + 360.0) % (360.0 / n_panels)
         half = 180.0 / n_panels
         seam = np.abs(rel - half)
         seam_dark = 0.70 + 0.30 * (seam / half)
-        shade = np.clip(light * seam_dark, 0.18, 1.15)
+        shade = np.clip(light * seam_dark, shade_lo, shade_hi)
         rgba = np.zeros((height, width, 4), dtype=np.uint8)
         for i, channel in enumerate(fabric):
             rgba[:, :, i] = np.where(mask, np.clip(channel * shade, 0, 255), 0).astype(np.uint8)
@@ -1346,7 +1355,21 @@ class MockupRenderer:
             # Compact travel sleeve — tip left, handle right, reflective mouth.
             x0, x1 = w * 0.10, w * 0.78
             y0, y1 = cy - body_h / 2, cy + body_h / 2
-            draw.rounded_rectangle((x0, y0, x1, y1), radius=max(6, int(body_h * 0.18)), fill=fabric_rgb + (255,))
+            radius = max(6, int(body_h * 0.18))
+            draw.rounded_rectangle(
+                (x0, y0, x1, y1),
+                radius=radius,
+                fill=fabric_rgb + (255,),
+            )
+            # Light sleeves need a hairline edge or they read as floating white marks.
+            if sum(fabric_rgb) / 3.0 >= 200.0:
+                edge = shade_color(fabric_rgb, 0.72) + (255,)
+                draw.rounded_rectangle(
+                    (x0, y0, x1, y1),
+                    radius=radius,
+                    outline=edge,
+                    width=max(2, int(h * 0.02)),
+                )
             if PRODUCT_CATALOG[product_key].get("reflective_trim"):
                 trim = (214, 214, 210, 255)
                 band = max(3, int(w * 0.008))

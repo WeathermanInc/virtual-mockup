@@ -118,19 +118,10 @@ WALK_PANEL_POLY: list[tuple[float, float]] = [
     (447.0, 2956.0),
 ]
 
-UMBRELLA_GEOMETRY_OVERRIDE: dict[str, dict[str, tuple[float, float, float, float]]] = {
-    # Travel / Kids: Walk-plate Front / closed photos are the wrong silhouette.
-    # Panel Sample stays on the Walk trap — only the baked grey artwork plate is
-    # wiped via WALK_PANEL_POLY (synthetic panel overlays caused ghost plates).
-    "travel": {
-        "front": (400.0, 420.0, 640.0, 700.0),
-        "closed": (420.0, 1320.0, 680.0, 260.0),
-    },
-    "kids": {
-        "front": (400.0, 420.0, 640.0, 700.0),
-        "closed": (420.0, 1320.0, 680.0, 260.0),
-    },
-}
+# Front/closed synthetics disabled: compact Travel overlays left wipe plates and
+# cymbal-like canopies on white. Walk-plate photos + inpaint clear Proper cleanly.
+# Panel Sample grey plate is still cleared via WALK_PANEL_POLY.
+UMBRELLA_GEOMETRY_OVERRIDE: dict[str, dict[str, tuple[float, float, float, float]]] = {}
 
 PAGE_TITLES: dict[int, str] = {
     1: "Walk",
@@ -3162,14 +3153,22 @@ class WorksheetExporter:
                             for cov in slot.get("extra_covers") or []:
                                 if cov:
                                     self._inpaint_cover(page, cov)
-            # Light umbrella fabrics: pale/inpaint heal treats white canopy as paper
-            # and leaves Proper / weatherman bevels. Force-fill sample covers.
-            if family == "umbrella":
-                self._wipe_umbrella_sample_marks(page, spec, fabric)
-                # Always clear the Walk Panel Sample grey artwork plate to fabric
-                # (poly fill) — synthetic panel overlays left ghosts on Cloud.
-                self._fill_umbrella_panel_poly(page, spec, fabric)
             geometry_key = self._umbrella_geometry_key(job) if family == "umbrella" else None
+            # When Front/closed synthetics replace Walk photos, skip photo/sleeve
+            # wipes — a solid fabric fill there left visible white rectangles.
+            skip_light_wipe: set[str] = set()
+            if geometry_key:
+                boxes = UMBRELLA_GEOMETRY_OVERRIDE.get(geometry_key) or {}
+                if boxes.get("front"):
+                    skip_light_wipe.add("photo")
+                if boxes.get("closed"):
+                    skip_light_wipe.add("sleeve")
+            if family == "umbrella":
+                self._wipe_umbrella_sample_marks(
+                    page, spec, fabric, skip_erase=skip_light_wipe
+                )
+                # Always clear the Walk Panel Sample grey artwork plate to fabric.
+                self._fill_umbrella_panel_poly(page, spec, fabric)
             skip_lifestyle_stamp = False
             if geometry_key:
                 overlaid = self._overlay_umbrella_product_geometry(
@@ -3264,17 +3263,20 @@ class WorksheetExporter:
         page: PILImage.Image,
         spec: dict,
         fabric: tuple[int, int, int],
+        *,
+        skip_erase: set[str] | None = None,
     ) -> None:
-        """Force-clear baked Proper / weatherman sample marks on light fabrics.
+        """Clear baked Proper / weatherman sample marks on light fabrics.
 
-        Pale inpaint / row-heal treat white canopy and sleeve as page paper, so
-        embossed Proper outlines survive Golf Essential White and similar fills.
+        Photo/sleeve use inpaint (not a solid fabric rectangle) so white canopies
+        do not show a flat wipe plate. Flat uses the trap polygon fill.
         """
         if not self._is_light_fabric(fabric):
             return
+        skip = skip_erase or set()
         for slot in spec.get("logos") or []:
             erase = str(slot.get("erase") or "")
-            if erase not in {"photo", "sleeve", "ink", "flat"}:
+            if erase in skip or erase not in {"photo", "sleeve", "ink", "flat"}:
                 continue
             cover = slot.get("cover") or slot.get("box")
             if erase == "flat":
@@ -3285,6 +3287,12 @@ class WorksheetExporter:
                     self._fill_cover(page, cover, fabric)
                 continue
             if not cover:
+                continue
+            if erase in {"photo", "sleeve"}:
+                try:
+                    self._inpaint_cover(page, cover)
+                except Exception:
+                    self._heal_pale_rows(page, cover)
                 continue
             self._fill_cover(page, cover, fabric)
 
@@ -3367,14 +3375,17 @@ class WorksheetExporter:
         *,
         pad_pt: float = 4.0,
     ) -> None:
-        """Fit ``asset`` into ``well`` and wipe only its paste footprint.
+        """Fit ``asset`` into ``well`` after clearing the full well to page white.
 
-        Never flood-fill the full well with white first — on light fabrics that
-        left a solid white bar over Graphic Sizing / Front View labels.
+        Wells must stay clear of Graphic Sizing titles. Clearing the whole well
+        removes Walk canopy + Proper wipe plates that footprint-only wipes left
+        beside compact Travel/Kids synthetics.
         """
         wx, wy, ww, wh = _pts(well)
         if ww < 8 or wh < 8 or asset.width < 1 or asset.height < 1:
             return
+        # Page white — not fabric RGB — so leftover Walk photo cannot show a plate.
+        self._fill_cover(page, well, (255, 255, 255))
         scale = min(ww / float(asset.width), wh / float(asset.height))
         tw = max(1, int(round(asset.width * scale)))
         th = max(1, int(round(asset.height * scale)))
@@ -3383,20 +3394,6 @@ class WorksheetExporter:
             fitted = asset.resize((tw, th), PILImage.Resampling.LANCZOS)
         px = wx + (ww - tw) // 2
         py = wy + (wh - th) // 2
-        pad = max(2, int(round(pad_pt * SCALE)))
-        # Footprint in PDF pts for _fill_cover / inpaint.
-        foot = (
-            (px - pad) / SCALE,
-            (py - pad) / SCALE,
-            (tw + 2 * pad) / SCALE,
-            (th + 2 * pad) / SCALE,
-        )
-        # Prefer inpaint so neighboring plate ink (titles) survives; fall back to
-        # a tight white wipe under the opaque asset only.
-        try:
-            self._inpaint_cover(page, foot)
-        except Exception:
-            self._fill_cover(page, foot, (255, 255, 255))
         page.paste(fitted, (px, py), fitted)
 
     def _erase_slot(
@@ -3410,8 +3407,18 @@ class WorksheetExporter:
         cover = slot.get("cover") or slot.get("box")
         if not cover or erase in {"none", ""}:
             return
-        # Light fabrics: pale detectors cannot see Proper bevels — solid wipe.
-        if erase in {"photo", "sleeve", "ink"} and self._is_light_fabric(fabric):
+        # Light fabrics: solid cover fills read as white marks on shaded canopy.
+        # Inpaint / row-heal instead; ink still force-fills (Proper bevels).
+        if erase in {"photo", "sleeve"} and self._is_light_fabric(fabric):
+            try:
+                if erase == "photo":
+                    self._inpaint_cover(page, cover)
+                else:
+                    self._heal_pale_rows(page, cover)
+            except Exception:
+                self._inpaint_cover(page, cover)
+            return
+        if erase == "ink" and self._is_light_fabric(fabric):
             self._fill_cover(page, cover, fabric)
             return
         if erase == "photo":
