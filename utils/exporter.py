@@ -365,16 +365,21 @@ PAGE_SPEC: dict[int, dict] = {
                 "rotate": 0,
                 "field": "bottom_cm",
             },
-            # Active stamped size + designated printable limits (Paula sheet).
+            # Active stamped size + printable limits — left of Panel Sample so
+            # they never collide with the apex 24.2 cm / trap hairlines.
             "stamped_size": {
-                "box": (740.0, 2018.0, 560.0, 36.0),
+                "box": (59.0, 1940.0, 620.0, 30.0),
                 "rotate": 0,
                 "kind": "stamped",
+                "font_pt": 22.0,
+                "anchor": "lm",
             },
             "printable_limits": {
-                "box": (740.0, 2050.0, 720.0, 36.0),
+                "box": (59.0, 1972.0, 680.0, 30.0),
                 "rotate": 0,
                 "kind": "printable",
+                "font_pt": 22.0,
+                "anchor": "lm",
             },
         },
         "colors": {
@@ -408,17 +413,20 @@ PAGE_SPEC: dict[int, dict] = {
         ],
         "chip": (1300, 50, 618, 168),
         "panel_dim_callouts": {
-            "font_pt": 28.0,
+            "font_pt": 24.0,
             "font": "Barlow-Regular.ttf",
+            # Keep clear of the Golf flat-panel stamp box (790, 2460, 560, 140).
             "stamped_size": {
-                "box": (790.0, 2390.0, 560.0, 36.0),
+                "box": (118.0, 2395.0, 560.0, 32.0),
                 "rotate": 0,
                 "kind": "stamped",
+                "anchor": "lm",
             },
             "printable_limits": {
-                "box": (790.0, 2620.0, 560.0, 36.0),
+                "box": (118.0, 2625.0, 620.0, 32.0),
                 "rotate": 0,
                 "kind": "printable",
+                "anchor": "lm",
             },
         },
         "colors": {
@@ -4181,12 +4189,13 @@ class WorksheetExporter:
                 if stamped_cm is None:
                     continue
                 text = (
-                    f"Artwork {self._fmt_cm(stamped_cm[0]).replace(' cm', '')} × "
+                    f"Artwork {self._fmt_cm(stamped_cm[0]).replace(' cm', '')} x "
                     f"{self._fmt_cm(stamped_cm[1])}"
                 )
             elif kind == "printable":
                 text = (
-                    f"Printable ≤ {self._fmt_cm(printable['max_width_cm']).replace(' cm', '')} × "
+                    f"Printable max "
+                    f"{self._fmt_cm(printable['max_width_cm']).replace(' cm', '')} x "
                     f"{self._fmt_cm(printable['zone_height_cm'])} "
                     f"(ideal {self._fmt_cm(printable['ideal_height_cm'])})"
                 )
@@ -4215,17 +4224,26 @@ class WorksheetExporter:
                 (x - pad, y - pad, x + w + pad, y + h + pad),
                 fill=(255, 255, 255, 255),
             )
+            callout_font = font
+            meta_pt = meta.get("font_pt")
+            if meta_pt is not None:
+                callout_font = _named_font(font_name, int(float(meta_pt) * SCALE))
             if abs(rotate) > 1.0:
                 self._paste_rotated_label(
-                    page, box, text, font, fill, angle=rotate, wipe=False
+                    page, box, text, callout_font, fill, angle=rotate, wipe=False
                 )
             else:
+                anchor = str(meta.get("anchor") or "mm")
+                if anchor == "lm":
+                    xy = (x + int(6 * SCALE), y + h * 0.5)
+                else:
+                    xy = (x + w * 0.5, y + h * 0.5)
                 draw.text(
-                    (x + w * 0.5, y + h * 0.5),
+                    xy,
                     text,
-                    font=font,
+                    font=callout_font,
                     fill=fill,
-                    anchor="mm",
+                    anchor=anchor,
                 )
 
     def _draw_hairline_arrow(
