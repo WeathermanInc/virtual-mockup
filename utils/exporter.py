@@ -110,13 +110,24 @@ STYLE_PAGES: dict[str, list[int]] = {
 # Stick-layout peers that need product-aware Front / closed lifestyle geometry
 # (Walk plate photography is the wide curved silhouette; Travel / Kids differ).
 UMBRELLA_GEOMETRY_OVERRIDE: dict[str, dict[str, tuple[float, float, float, float]]] = {
+    # Travel / Trek / Kids: Walk-plate photography + Panel Sample trap are the
+    # wide Walk silhouette — replace Front / closed / Panel Sample with catalog
+    # geometry so Paula printable bounds never overhang the trap apex.
     "travel": {
         "front": (360.0, 380.0, 720.0, 780.0),
         "closed": (300.0, 1280.0, 1050.0, 380.0),
+        # Below top_width callout (y≈2075) and above bottom_width (y≈3003).
+        "panel": (430.0, 2145.0, 1260.0, 840.0),
+    },
+    "trek": {
+        "front": (360.0, 380.0, 720.0, 780.0),
+        "closed": (300.0, 1280.0, 1050.0, 380.0),
+        "panel": (430.0, 2145.0, 1260.0, 840.0),
     },
     "kids": {
         "front": (360.0, 380.0, 720.0, 780.0),
         "closed": (300.0, 1280.0, 1050.0, 380.0),
+        "panel": (430.0, 2145.0, 1260.0, 840.0),
     },
 }
 
@@ -344,9 +355,10 @@ PAGE_SPEC: dict[int, dict] = {
             # x, y, w, h in PDF pts; rotate 90 = vertical gutter labels.
             "height": {"box": (328.0, 2515.0, 60.0, 132.0), "rotate": 90, "field": "height_cm"},
             "top_width": {
+                # Panel trap apex (visible top) — not Paula max printable width.
                 "box": (998.0, 2075.0, 130.0, 58.0),
                 "rotate": 0,
-                "field": "artwork_width_cm",
+                "field": "top_cm",
             },
             "logo_height": {
                 "box": (1688.0, 2544.0, 60.0, 86.0),
@@ -3152,16 +3164,21 @@ class WorksheetExporter:
                 self._wipe_umbrella_sample_marks(page, spec, fabric)
             geometry_key = self._umbrella_geometry_key(job) if family == "umbrella" else None
             skip_lifestyle_stamp = False
+            skip_flat_stamp = False
             if geometry_key:
-                self._overlay_umbrella_product_geometry(
+                overlaid = self._overlay_umbrella_product_geometry(
                     page, job, mark, product_key=geometry_key
                 )
                 skip_lifestyle_stamp = True
+                skip_flat_stamp = bool(overlaid.get("panel"))
             if mark is not None:
                 for slot in spec["logos"]:
                     erase = str(slot.get("erase") or "")
                     if skip_lifestyle_stamp and erase in {"photo", "sleeve"}:
                         # Client mark already composited into synthetic lifestyle.
+                        continue
+                    if skip_flat_stamp and erase == "flat":
+                        # Client mark already composited into synthetic Panel Sample.
                         continue
                     stamp_slot = slot
                     if family == "umbrella" and erase == "flat":
@@ -3273,17 +3290,24 @@ class WorksheetExporter:
         mark: PILImage.Image | None,
         *,
         product_key: str,
-    ) -> None:
-        """Replace Walk-plate Front / closed photos with Travel or Kids silhouette."""
+    ) -> dict[str, bool]:
+        """Replace Walk-plate Front / closed / Panel Sample with catalog geometry.
+
+        Returns which slots were overlaid so the Walk-plate stamp pass can skip
+        them (client mark is already composited into the synthetic views).
+        """
         boxes = UMBRELLA_GEOMETRY_OVERRIDE.get(product_key) or {}
         front_box = boxes.get("front")
         closed_box = boxes.get("closed")
-        if not front_box and not closed_box:
-            return
+        panel_box = boxes.get("panel")
+        done = {"front": False, "closed": False, "panel": False}
+        if not front_box and not closed_box and not panel_box:
+            return done
         fabric = job.fabric_rgb
         n = int((product_specs().get(product_key) or {}).get("canopy_panels") or 8)
         panels = job.logo_panels(n)
         mode = job.resolved_knockout()
+        fit_mode = str(getattr(job, "logo_fit_mode", None) or "auto")
 
         if front_box:
             fx, fy, fw, fh = _pts(front_box)
@@ -3295,12 +3319,13 @@ class WorksheetExporter:
                 panels,
                 mode,
                 size=(max(200, fw), max(200, fh)),
-                fit_mode=str(getattr(job, "logo_fit_mode", None) or "auto"),
+                fit_mode=fit_mode,
             )
             # Center the synthetic canopy in the wiped Front View frame.
             px = fx + (fw - front.width) // 2
             py = fy + (fh - front.height) // 2
             page.paste(front, (px, py), front)
+            done["front"] = True
 
         if closed_box:
             cx, cy, cw, ch = _pts(closed_box)
@@ -3315,6 +3340,33 @@ class WorksheetExporter:
             px = cx + (cw - closed.width) // 2
             py = cy + (ch - closed.height) // 2
             page.paste(closed, (px, py), closed)
+            done["closed"] = True
+
+        if panel_box:
+            px0, py0, pw, ph = _pts(panel_box)
+            self._fill_cover(page, panel_box, (255, 255, 255))
+            panel = self.renderer.render_panel_sample(
+                product_key,
+                fabric,
+                mark,
+                knockout=mode,
+                annotated=False,
+                fit_mode=fit_mode,
+            )
+            # Fit catalog trap into the wiped Panel Sample well, keep aspect.
+            scale = min(pw / max(panel.width, 1), ph / max(panel.height, 1))
+            tw = max(1, int(round(panel.width * scale)))
+            th = max(1, int(round(panel.height * scale)))
+            if (tw, th) != panel.size:
+                panel = panel.resize((tw, th), PILImage.Resampling.LANCZOS)
+            page.paste(
+                panel,
+                (px0 + (pw - tw) // 2, py0 + (ph - th) // 2),
+                panel,
+            )
+            done["panel"] = True
+
+        return done
 
     def _erase_slot(
         self,

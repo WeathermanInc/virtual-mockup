@@ -733,20 +733,42 @@ class MockupRenderer:
         spec = PRODUCT_CATALOG[product_key]["panel"]
         return self.cm(spec["bottom_cm"]), self.cm(spec["height_cm"])
 
-    def artwork_box(self, product_key: str) -> tuple[int, int, int, int]:
-        """Return (x, y, w, h) of Paula's designated printable zone on the flat panel."""
+    def _trap_width_at(self, product_key: str, y_px: int) -> int:
+        """Horizontal trap width (px) at a distance ``y_px`` from the ferrule edge."""
         spec = PRODUCT_CATALOG[product_key]["panel"]
         pw, ph = self.panel_canvas_size(product_key)
-        art_w = self.cm(spec["artwork_width_cm"])
-        art_h = self.cm(spec["artwork_height_cm"])
+        top = self.cm(float(spec.get("top_cm") or 0.0))
+        bottom = self.cm(float(spec.get("bottom_cm") or pw))
+        if spec.get("shape") == "triangle" or top <= 1:
+            t = min(max(float(y_px) / max(ph, 1), 0.0), 1.0)
+            return max(1, int(round(bottom * t)))
+        t = min(max(float(y_px) / max(ph, 1), 0.0), 1.0)
+        return max(1, int(round(top + (bottom - top) * t)))
+
+    def artwork_box(self, product_key: str) -> tuple[int, int, int, int]:
+        """Return (x, y, w, h) of Paula's designated printable zone on the flat panel.
+
+        Width is clamped to the trap at the zone's top edge so the printable
+        rectangle never overhangs the slanted panel sides (Travel/Trek apex).
+        """
+        spec = PRODUCT_CATALOG[product_key]["panel"]
+        pw, ph = self.panel_canvas_size(product_key)
+        art_w = self.cm(float(spec["artwork_width_cm"]))
+        art_h = self.cm(float(spec["artwork_height_cm"]))
         offset = self.cm(
-            spec.get("printable_bottom_margin_cm")
-            or spec.get("logo_bottom_offset_cm")
-            or 0.0
+            float(
+                spec.get("printable_bottom_margin_cm")
+                or spec.get("logo_bottom_offset_cm")
+                or 0.0
+            )
         )
-        x = (pw - art_w) // 2
         bottom_y = ph - offset
-        y = bottom_y - art_h
+        y = max(0, bottom_y - art_h)
+        # Narrowest horizontal span of the zone is at its top (closer to ferrule).
+        inset = max(2, self.cm(0.15))
+        max_w = max(1, self._trap_width_at(product_key, y) - inset * 2)
+        art_w = min(art_w, max_w)
+        x = (pw - art_w) // 2
         return x, y, art_w, art_h
 
     def umbrella_logo_stamp_cm(
@@ -802,9 +824,18 @@ class MockupRenderer:
         ]
         draw.line(inset + [inset[0]], fill=shade_color(fabric_rgb, 1.25) + (180,), width=max(2, w // 180))
 
+        # Paula printable zone — clamped inside the trap (see artwork_box).
+        ax, ay, aw, ah = self.artwork_box(product_key)
+        zone = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        zone_fill = shade_color(fabric_rgb, 0.82 if sum(fabric_rgb) > 200 else 1.18)
+        ImageDraw.Draw(zone).rectangle(
+            (ax, ay, ax + aw, ay + ah),
+            fill=zone_fill + (210,),
+        )
+        img = Image.alpha_composite(img, zone)
+
         if logo is not None:
             mark = self.prepare_logo(logo, knockout)
-            ax, ay, aw, ah = self.artwork_box(product_key)
             fitted, _cm, _mode = self.fit_umbrella_logo(product_key, mark, fit_mode=fit_mode)
             lx = ax + (aw - fitted.width) // 2
             ly = ay + (ah - fitted.height) // 2
