@@ -44,7 +44,7 @@ LOGO_FIT_OPTIONS = [
 ]
 LOGO_FIT_LABELS = {key: label for key, label in LOGO_FIT_OPTIONS}
 
-STAMP_VERSION = 166
+STAMP_VERSION = 167
 # Widget key namespace — bump to force a blank ticket on existing Cloud sessions.
 FORM_KEY = "blank3"
 FAMILY_OPTIONS = ["Umbrella", "Backpack", "Hat", "Poncho", "Sun Shirt"]
@@ -675,6 +675,7 @@ def _run_app() -> None:
 
     with st.sidebar:
         st.subheader("Build your mockup" if customer_mode else "Job ticket")
+        st.caption(f"Build STAMP {STAMP_VERSION}")
         client = st.text_input(
             "Company / organization" if customer_mode else "Client",
             value="",

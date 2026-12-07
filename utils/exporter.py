@@ -109,24 +109,26 @@ STYLE_PAGES: dict[str, list[int]] = {
 
 # Stick-layout peers that need product-aware Front / closed lifestyle geometry
 # (Walk plate photography is the wide curved silhouette; Travel / Kids differ).
+# Walk page-1 Panel Sample trap (PDF pts), measured from official/page-1.png.
+# Used to wipe the baked grey artwork plate without a synthetic overlay.
+WALK_PANEL_POLY: list[tuple[float, float]] = [
+    (630.5, 2206.0),
+    (1495.0, 2206.0),
+    (1678.5, 2956.0),
+    (447.0, 2956.0),
+]
+
 UMBRELLA_GEOMETRY_OVERRIDE: dict[str, dict[str, tuple[float, float, float, float]]] = {
     # Travel / Kids: Walk-plate Front / closed photos are the wrong silhouette.
-    # Trek keeps Walk lifestyle photos; only Panel Sample is replaced (Paula trap).
-    # Wells must stay tight — a full-well white fill + transparent paste left a
-    # solid white bar over Graphic Sizing on light fabrics.
+    # Panel Sample stays on the Walk trap — only the baked grey artwork plate is
+    # wiped via WALK_PANEL_POLY (synthetic panel overlays caused ghost plates).
     "travel": {
         "front": (400.0, 420.0, 640.0, 700.0),
         "closed": (420.0, 1320.0, 680.0, 260.0),
-        # Below top_width callout (y≈2075) and above bottom_width (y≈3003).
-        "panel": (450.0, 2160.0, 1220.0, 820.0),
-    },
-    "trek": {
-        "panel": (450.0, 2160.0, 1220.0, 820.0),
     },
     "kids": {
         "front": (400.0, 420.0, 640.0, 700.0),
         "closed": (420.0, 1320.0, 680.0, 260.0),
-        "panel": (450.0, 2160.0, 1220.0, 820.0),
     },
 }
 
@@ -320,8 +322,11 @@ PAGE_SPEC: dict[int, dict] = {
                 "fit_pad": 0.14,
                 "crisp": True,
                 "crisp_threshold": 160,
+                # Full trap — clears Paula/Walk baked grey artwork plate.
+                "panel_poly": WALK_PANEL_POLY,
             },
         ],
+        "panel_poly": WALK_PANEL_POLY,
         "chip": (1300, 50, 618, 168),
         "clear_chip": True,
         "header_fields": {
@@ -3161,9 +3166,11 @@ class WorksheetExporter:
             # and leaves Proper / weatherman bevels. Force-fill sample covers.
             if family == "umbrella":
                 self._wipe_umbrella_sample_marks(page, spec, fabric)
+                # Always clear the Walk Panel Sample grey artwork plate to fabric
+                # (poly fill) — synthetic panel overlays left ghosts on Cloud.
+                self._fill_umbrella_panel_poly(page, spec, fabric)
             geometry_key = self._umbrella_geometry_key(job) if family == "umbrella" else None
             skip_lifestyle_stamp = False
-            skip_flat_stamp = False
             if geometry_key:
                 overlaid = self._overlay_umbrella_product_geometry(
                     page, job, mark, product_key=geometry_key
@@ -3172,15 +3179,11 @@ class WorksheetExporter:
                 skip_lifestyle_stamp = bool(
                     overlaid.get("front") or overlaid.get("closed")
                 )
-                skip_flat_stamp = bool(overlaid.get("panel"))
             if mark is not None:
                 for slot in spec["logos"]:
                     erase = str(slot.get("erase") or "")
                     if skip_lifestyle_stamp and erase in {"photo", "sleeve"}:
                         # Client mark already composited into synthetic lifestyle.
-                        continue
-                    if skip_flat_stamp and erase == "flat":
-                        # Client mark already composited into synthetic Panel Sample.
                         continue
                     stamp_slot = slot
                     if family == "umbrella" and erase == "flat":
@@ -3274,16 +3277,32 @@ class WorksheetExporter:
             if erase not in {"photo", "sleeve", "ink", "flat"}:
                 continue
             cover = slot.get("cover") or slot.get("box")
-            if not cover:
-                continue
             if erase == "flat":
-                poly = slot.get("panel_poly")
+                poly = slot.get("panel_poly") or spec.get("panel_poly")
                 if poly and len(poly) >= 3:
                     self._fill_polygon(page, poly, fabric)
-                else:
+                elif cover:
                     self._fill_cover(page, cover, fabric)
-            else:
-                self._fill_cover(page, cover, fabric)
+                continue
+            if not cover:
+                continue
+            self._fill_cover(page, cover, fabric)
+
+    def _fill_umbrella_panel_poly(
+        self,
+        page: PILImage.Image,
+        spec: dict,
+        fabric: tuple[int, int, int],
+    ) -> None:
+        """Solid-fill the Walk Panel Sample trap so the baked grey plate is gone."""
+        poly = spec.get("panel_poly")
+        if not poly:
+            for slot in spec.get("logos") or []:
+                if str(slot.get("erase") or "") == "flat" and slot.get("panel_poly"):
+                    poly = slot.get("panel_poly")
+                    break
+        if poly and len(poly) >= 3:
+            self._fill_polygon(page, poly, fabric)
 
     def _overlay_umbrella_product_geometry(
         self,
@@ -3293,17 +3312,18 @@ class WorksheetExporter:
         *,
         product_key: str,
     ) -> dict[str, bool]:
-        """Replace Walk-plate Front / closed / Panel Sample with catalog geometry.
+        """Replace Walk-plate Front / closed photos with catalog geometry.
 
         Returns which slots were overlaid so the Walk-plate stamp pass can skip
         them (client mark is already composited into the synthetic views).
+        Panel Sample is not overlaid — the baked grey plate is cleared via
+        ``WALK_PANEL_POLY`` fabric fill instead.
         """
         boxes = UMBRELLA_GEOMETRY_OVERRIDE.get(product_key) or {}
         front_box = boxes.get("front")
         closed_box = boxes.get("closed")
-        panel_box = boxes.get("panel")
         done = {"front": False, "closed": False, "panel": False}
-        if not front_box and not closed_box and not panel_box:
+        if not front_box and not closed_box:
             return done
         fabric = job.fabric_rgb
         n = int((product_specs().get(product_key) or {}).get("canopy_panels") or 8)
@@ -3336,18 +3356,6 @@ class WorksheetExporter:
             )
             self._paste_geometry_overlay(page, closed_box, closed)
             done["closed"] = True
-
-        if panel_box:
-            panel = self.renderer.render_panel_sample(
-                product_key,
-                fabric,
-                mark,
-                knockout=mode,
-                annotated=False,
-                fit_mode=fit_mode,
-            )
-            self._paste_geometry_overlay(page, panel_box, panel)
-            done["panel"] = True
 
         return done
 
