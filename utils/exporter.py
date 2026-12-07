@@ -110,24 +110,23 @@ STYLE_PAGES: dict[str, list[int]] = {
 # Stick-layout peers that need product-aware Front / closed lifestyle geometry
 # (Walk plate photography is the wide curved silhouette; Travel / Kids differ).
 UMBRELLA_GEOMETRY_OVERRIDE: dict[str, dict[str, tuple[float, float, float, float]]] = {
-    # Travel / Trek / Kids: Walk-plate photography + Panel Sample trap are the
-    # wide Walk silhouette — replace Front / closed / Panel Sample with catalog
-    # geometry so Paula printable bounds never overhang the trap apex.
+    # Travel / Kids: Walk-plate Front / closed photos are the wrong silhouette.
+    # Trek keeps Walk lifestyle photos; only Panel Sample is replaced (Paula trap).
+    # Wells must stay tight — a full-well white fill + transparent paste left a
+    # solid white bar over Graphic Sizing on light fabrics.
     "travel": {
-        "front": (360.0, 380.0, 720.0, 780.0),
-        "closed": (300.0, 1280.0, 1050.0, 380.0),
+        "front": (400.0, 420.0, 640.0, 700.0),
+        "closed": (420.0, 1320.0, 680.0, 260.0),
         # Below top_width callout (y≈2075) and above bottom_width (y≈3003).
-        "panel": (430.0, 2145.0, 1260.0, 840.0),
+        "panel": (450.0, 2160.0, 1220.0, 820.0),
     },
     "trek": {
-        "front": (360.0, 380.0, 720.0, 780.0),
-        "closed": (300.0, 1280.0, 1050.0, 380.0),
-        "panel": (430.0, 2145.0, 1260.0, 840.0),
+        "panel": (450.0, 2160.0, 1220.0, 820.0),
     },
     "kids": {
-        "front": (360.0, 380.0, 720.0, 780.0),
-        "closed": (300.0, 1280.0, 1050.0, 380.0),
-        "panel": (430.0, 2145.0, 1260.0, 840.0),
+        "front": (400.0, 420.0, 640.0, 700.0),
+        "closed": (420.0, 1320.0, 680.0, 260.0),
+        "panel": (450.0, 2160.0, 1220.0, 820.0),
     },
 }
 
@@ -3169,7 +3168,10 @@ class WorksheetExporter:
                 overlaid = self._overlay_umbrella_product_geometry(
                     page, job, mark, product_key=geometry_key
                 )
-                skip_lifestyle_stamp = True
+                # Only skip Walk-plate stamps for slots we actually replaced.
+                skip_lifestyle_stamp = bool(
+                    overlaid.get("front") or overlaid.get("closed")
+                )
                 skip_flat_stamp = bool(overlaid.get("panel"))
             if mark is not None:
                 for slot in spec["logos"]:
@@ -3311,7 +3313,6 @@ class WorksheetExporter:
 
         if front_box:
             fx, fy, fw, fh = _pts(front_box)
-            self._fill_cover(page, front_box, (255, 255, 255))
             front = self.renderer.render_front_view(
                 product_key,
                 fabric,
@@ -3321,15 +3322,11 @@ class WorksheetExporter:
                 size=(max(200, fw), max(200, fh)),
                 fit_mode=fit_mode,
             )
-            # Center the synthetic canopy in the wiped Front View frame.
-            px = fx + (fw - front.width) // 2
-            py = fy + (fh - front.height) // 2
-            page.paste(front, (px, py), front)
+            self._paste_geometry_overlay(page, front_box, front)
             done["front"] = True
 
         if closed_box:
             cx, cy, cw, ch = _pts(closed_box)
-            self._fill_cover(page, closed_box, (255, 255, 255))
             closed = self.renderer.render_closed_horizontal(
                 product_key,
                 fabric,
@@ -3337,14 +3334,10 @@ class WorksheetExporter:
                 knockout=mode,
                 size=(max(200, cw), max(120, ch)),
             )
-            px = cx + (cw - closed.width) // 2
-            py = cy + (ch - closed.height) // 2
-            page.paste(closed, (px, py), closed)
+            self._paste_geometry_overlay(page, closed_box, closed)
             done["closed"] = True
 
         if panel_box:
-            px0, py0, pw, ph = _pts(panel_box)
-            self._fill_cover(page, panel_box, (255, 255, 255))
             panel = self.renderer.render_panel_sample(
                 product_key,
                 fabric,
@@ -3353,20 +3346,50 @@ class WorksheetExporter:
                 annotated=False,
                 fit_mode=fit_mode,
             )
-            # Fit catalog trap into the wiped Panel Sample well, keep aspect.
-            scale = min(pw / max(panel.width, 1), ph / max(panel.height, 1))
-            tw = max(1, int(round(panel.width * scale)))
-            th = max(1, int(round(panel.height * scale)))
-            if (tw, th) != panel.size:
-                panel = panel.resize((tw, th), PILImage.Resampling.LANCZOS)
-            page.paste(
-                panel,
-                (px0 + (pw - tw) // 2, py0 + (ph - th) // 2),
-                panel,
-            )
+            self._paste_geometry_overlay(page, panel_box, panel)
             done["panel"] = True
 
         return done
+
+    def _paste_geometry_overlay(
+        self,
+        page: PILImage.Image,
+        well: tuple[float, float, float, float],
+        asset: PILImage.Image,
+        *,
+        pad_pt: float = 4.0,
+    ) -> None:
+        """Fit ``asset`` into ``well`` and wipe only its paste footprint.
+
+        Never flood-fill the full well with white first — on light fabrics that
+        left a solid white bar over Graphic Sizing / Front View labels.
+        """
+        wx, wy, ww, wh = _pts(well)
+        if ww < 8 or wh < 8 or asset.width < 1 or asset.height < 1:
+            return
+        scale = min(ww / float(asset.width), wh / float(asset.height))
+        tw = max(1, int(round(asset.width * scale)))
+        th = max(1, int(round(asset.height * scale)))
+        fitted = asset
+        if (tw, th) != asset.size:
+            fitted = asset.resize((tw, th), PILImage.Resampling.LANCZOS)
+        px = wx + (ww - tw) // 2
+        py = wy + (wh - th) // 2
+        pad = max(2, int(round(pad_pt * SCALE)))
+        # Footprint in PDF pts for _fill_cover / inpaint.
+        foot = (
+            (px - pad) / SCALE,
+            (py - pad) / SCALE,
+            (tw + 2 * pad) / SCALE,
+            (th + 2 * pad) / SCALE,
+        )
+        # Prefer inpaint so neighboring plate ink (titles) survives; fall back to
+        # a tight white wipe under the opaque asset only.
+        try:
+            self._inpaint_cover(page, foot)
+        except Exception:
+            self._fill_cover(page, foot, (255, 255, 255))
+        page.paste(fitted, (px, py), fitted)
 
     def _erase_slot(
         self,

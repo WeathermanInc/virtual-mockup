@@ -22,8 +22,11 @@ import time
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
-# Default matches the live Weatherman Virtual Mockup Community Cloud URL.
-_DEFAULT_URL = "https://virtual-mockup-85kxgyfvpa82a669bqjuqg.streamlit.app/"
+# Defaults: primary README app + secondary Cloud deploy (Paula / ops proofs).
+_DEFAULT_URL = (
+    "https://virtual-mockup-85kxgyfvpa82a669bqjuqg.streamlit.app/,"
+    "https://virtual-mockup-fqnqnf8c2kycudfruklcw8.streamlit.app/"
+)
 
 WAKE_BUTTON_LABELS = (
     "Yes, get this app back up!",
