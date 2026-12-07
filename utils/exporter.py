@@ -300,7 +300,7 @@ PAGE_SPEC: dict[int, dict] = {
             {"box": (485, 860, 176, 42), "cover": (475, 852, 200, 58), "erase": "photo"},
             # Closed-sleeve wordmark — clone neighboring fabric after recolor (no rectangle).
             # Box/cover stop short of the tip/ferrule so the stamp stays on sleeve fabric.
-            {"box": (620, 1410, 150, 24), "cover": (560, 1385, 260, 75), "erase": "sleeve"},
+            {"box": (620, 1410, 150, 24), "cover": (510, 1380, 400, 85), "erase": "sleeve"},
             # Flat panel sample — stamp in Paula's designated printable band.
             # Cover clears baked Proper + Weatherman only; trap body is recolored
             # so outer borders and width/height dimension callouts stay intact.
@@ -3169,6 +3169,7 @@ class WorksheetExporter:
                 )
                 # Always clear the Walk Panel Sample grey artwork plate to fabric.
                 self._fill_umbrella_panel_poly(page, spec, fabric)
+                self._clear_umbrella_topview_placeholders(page, spec, fabric)
             skip_lifestyle_stamp = False
             if geometry_key:
                 overlaid = self._overlay_umbrella_product_geometry(
@@ -3288,14 +3289,45 @@ class WorksheetExporter:
                 continue
             if not cover:
                 continue
-            if erase in {"photo", "sleeve"}:
-                # Local canopy clone — catalog RGB fill reads as a white plate;
-                # pure inpaint leaves Proper ink on white fabric.
+            if erase == "sleeve":
+                # White sleeve trips pale-row paper skip — force left clone.
+                self._heal_light_sleeve_mark(page, cover)
+                continue
+            if erase == "photo":
+                # Outlier glyphs only — full-rect fills read as plates on white.
                 self._heal_light_photo_mark(page, cover, fabric)
                 continue
             self._fill_cover(page, cover, fabric)
 
+    def _clear_umbrella_topview_placeholders(
+        self,
+        page: PILImage.Image,
+        spec: dict,
+        fabric: tuple[int, int, int],
+    ) -> None:
+        """On light fabrics, wipe baked Top View strap / logo fills to page white.
+
+        Walk-plate Closing Straps are mid-grey fills. ``_inpaint_cover`` skips
+        near-white paper so those bars survived — solid page-white covers them.
+        """
+        if not self._is_light_fabric(fabric):
+            return
+        # Measured on assets/templates/official/page-1.png Top View (PDF pts).
+        boxes = spec.get("topview_light_wipes") or [
+            (1525.0, 785.0, 110.0, 30.0),   # closing strap upper (+ AA pad)
+            (1525.0, 868.0, 105.0, 30.0),   # closing strap lower
+            (1625.0, 760.0, 120.0, 160.0),  # company logo outline / gore
+            (1475.0, 1055.0, 150.0, 160.0), # new WM canopy logo pair
+        ]
+        white = (255, 255, 255)
+        for box in boxes:
+            self._fill_cover(page, tuple(float(v) for v in box), white)
+        # Mid-grey crumbs only (keeps navy seam line-art).
+        self._wipe_topview_midgrey(page, (1500.0, 760.0, 360.0, 200.0))
+        self._wipe_topview_midgrey(page, (1470.0, 1045.0, 170.0, 180.0))
+
     def _fill_umbrella_panel_poly(
+
         self,
         page: PILImage.Image,
         spec: dict,
@@ -3406,9 +3438,12 @@ class WorksheetExporter:
         cover = slot.get("cover") or slot.get("box")
         if not cover or erase in {"none", ""}:
             return
-        # Light fabrics: clone local canopy into the mark box (no flat plate).
-        if erase in {"photo", "sleeve"} and self._is_light_fabric(fabric):
+        # Light fabrics: neighbor clone (never a solid fabric/Telea plate).
+        if erase == "photo" and self._is_light_fabric(fabric):
             self._heal_light_photo_mark(page, cover, fabric)
+            return
+        if erase == "sleeve" and self._is_light_fabric(fabric):
+            self._heal_light_sleeve_mark(page, cover)
             return
         if erase == "ink" and self._is_light_fabric(fabric):
             self._fill_cover(page, cover, fabric)
@@ -3852,49 +3887,133 @@ class WorksheetExporter:
         cover: tuple[float, float, float, float],
         fabric: tuple[int, int, int],
     ) -> None:
-        """Remove Proper / weatherman on light canopies without a flat wipe plate.
+        """Erase Proper on light canopies by replacing outlier ink only.
 
-        Fills the cover with the median color of a ring just outside the box so
-        shading matches the surrounding panel, then soft-inpaints residual ink.
+        Full-rect fills (Telea / solid / row flood) read as a plate on white.
+        Per-row local fabric median replaces only darker/brighter glyph pixels.
         """
+        import cv2
+        import numpy as np
+
+        x, y, w, h = _pts(cover)
+        grow = max(6, int(round(4 * SCALE)))
+        x0, y0 = max(0, x - grow), max(0, y - grow)
+        x1, y1 = min(page.width, x + w + grow), min(page.height, y + h + grow)
+        if x1 - x0 < 8 or y1 - y0 < 8:
+            return
+        pad = max(24, int(round(28 * SCALE)))
+        sx0, sy0 = max(0, x0 - pad), max(0, y0 - pad)
+        sx1, sy1 = min(page.width, x1 + pad), min(page.height, y1 + pad)
+        crop = np.array(page.crop((sx0, sy0, sx1, sy1)).convert("RGB"))
+        rgb = crop.astype(np.float32)
+        lum = rgb.mean(axis=2)
+        out = rgb.copy()
+        tx0, tx1 = x0 - sx0, x1 - sx0
+        ty0, ty1 = y0 - sy0, y1 - sy0
+        fabric_a = np.array(fabric, dtype=np.float32)
+        mark = np.zeros(lum.shape, dtype=bool)
+        for row in range(ty0, ty1):
+            left = lum[row, : max(1, tx0)]
+            right = lum[row, min(lum.shape[1], tx1) :]
+            samples = []
+            if left.size:
+                samples.append(left)
+            if right.size:
+                samples.append(right)
+            if not samples:
+                continue
+            local = float(np.median(np.concatenate(samples)))
+            band = lum[row, tx0:tx1]
+            # Proper / bevels on white: darker or slightly brighter outliers.
+            hit = (np.abs(band - local) > 8.0) | (band < local - 6.0)
+            if not np.any(hit):
+                continue
+            mark[row, tx0:tx1] = hit
+            keep_l = rgb[row, : max(1, tx0)]
+            keep_r = rgb[row, min(rgb.shape[1], tx1) :]
+            parts = [p for p in (keep_l, keep_r) if p.size]
+            fill = np.median(np.concatenate(parts, axis=0), axis=0) if parts else fabric_a
+            cols = np.where(hit)[0] + tx0
+            out[row, cols] = fill
+        if mark.any():
+            # Soft-grow so thin bevel rings disappear with the glyphs.
+            grown = cv2.dilate(mark.astype(np.uint8) * 255, np.ones((3, 3), np.uint8), iterations=2) > 0
+            extra = grown & (~mark)
+            extra[:ty0, :] = False
+            extra[ty1:, :] = False
+            extra[:, :tx0] = False
+            extra[:, tx1:] = False
+            if extra.any():
+                for row in range(ty0, ty1):
+                    cols = np.where(extra[row])[0]
+                    if cols.size == 0:
+                        continue
+                    keep_l = rgb[row, : max(1, tx0)]
+                    keep_r = rgb[row, min(rgb.shape[1], tx1) :]
+                    parts = [p for p in (keep_l, keep_r) if p.size]
+                    fill = np.median(np.concatenate(parts, axis=0), axis=0) if parts else fabric_a
+                    out[row, cols] = fill
+        page.paste(PILImage.fromarray(np.clip(out, 0, 255).astype(np.uint8)), (sx0, sy0))
+
+    def _heal_light_sleeve_mark(
+        self,
+        page: PILImage.Image,
+        cover: tuple[float, float, float, float],
+    ) -> None:
+        """Clone left sleeve fabric across the logo band on light fabrics.
+
+        ``_heal_pale_rows`` skips near-white rows as page paper, so weatherman
+        survives on White. Always rebuild the cover span from left neighbors.
+        """
+        import numpy as np
+
+        x, y, w, h = _pts(cover)
+        left_pad = int(48 * SCALE)
+        x0 = max(0, x - left_pad)
+        y0, y1 = max(0, y), min(page.height, y + h)
+        x1 = min(page.width, x + w)
+        if x1 - x0 < 12 or y1 - y0 < 8:
+            return
+        crop = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"))
+        rgb = crop.astype(np.float32)
+        height, width, _ = rgb.shape
+        tx0 = x - x0
+        if tx0 < 4 or tx0 >= width - 4:
+            return
+        out = rgb.copy()
+        for row in range(height):
+            src = rgb[row, :tx0]
+            if src.shape[0] < 4:
+                continue
+            # Tile the rightmost left-fabric samples across the logo band.
+            src_idx = np.arange(max(0, src.shape[0] - 32), src.shape[0])
+            if src_idx.size < 4:
+                src_idx = np.arange(src.shape[0])
+            reps = src[src_idx]
+            out[row, tx0:] = reps[np.arange(width - tx0) % reps.shape[0]]
+        page.paste(PILImage.fromarray(np.clip(out, 0, 255).astype(np.uint8)), (x0, y0))
+
+    def _wipe_topview_midgrey(
+        self,
+        page: PILImage.Image,
+        cover: tuple[float, float, float, float],
+    ) -> None:
+        """Replace mid-grey strap crumbs with page white; keep navy seam ink."""
         import numpy as np
 
         x, y, w, h = _pts(cover)
         x0, y0 = max(0, x), max(0, y)
         x1, y1 = min(page.width, x + w), min(page.height, y + h)
-        if x1 - x0 < 8 or y1 - y0 < 8:
+        if x1 - x0 < 4 or y1 - y0 < 4:
             return
-        pad = max(12, int(round(18 * SCALE)))
-        sx0, sy0 = max(0, x0 - pad), max(0, y0 - pad)
-        sx1, sy1 = min(page.width, x1 + pad), min(page.height, y1 + pad)
-        ring = np.array(page.crop((sx0, sy0, sx1, sy1)).convert("RGB")).astype(np.float32)
-        # Mask out the cover interior so we only sample canopy around it.
-        ry0, rx0 = y0 - sy0, x0 - sx0
-        ry1, rx1 = y1 - sy0, x1 - sx0
-        interior = np.zeros(ring.shape[:2], dtype=bool)
-        interior[ry0:ry1, rx0:rx1] = True
-        lum = ring.mean(axis=2)
-        chroma = ring.max(axis=2) - ring.min(axis=2)
-        # Canopy body: not page-white, not pure ink.
-        body = (~interior) & (lum > 40) & (lum < 250) & (chroma < 55)
-        if int(body.sum()) < 24:
-            body = (~interior) & (lum > 40) & (lum < 252)
-        local = (
-            np.median(ring[body], axis=0)
-            if int(body.sum()) >= 16
-            else np.array(fabric, dtype=np.float32)
-        )
-        fill = (
-            int(round(float(local[0]))),
-            int(round(float(local[1]))),
-            int(round(float(local[2]))),
-        )
-        self._fill_cover(page, cover, fill)
-        # Soft-heal any remaining edge crumbs.
-        try:
-            self._inpaint_cover(page, cover)
-        except Exception:
-            pass
+        crop = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"))
+        lum = crop.mean(axis=2)
+        chroma = crop.max(axis=2) - crop.min(axis=2)
+        plate = (chroma < 40) & (lum > 165) & (lum < 235)
+        if not plate.any():
+            return
+        crop[plate] = (255, 255, 255)
+        page.paste(PILImage.fromarray(crop), (x0, y0))
 
     def _blank_photo_logo_zone(
 
@@ -4046,7 +4165,8 @@ class WorksheetExporter:
         rgb = crop[:, :, :3]
         lum = rgb.mean(axis=2)
         chroma = rgb.max(axis=2) - rgb.min(axis=2)
-        placeholder = (chroma < 42) & (lum < 242)
+        # Mid-grey plates only — exclude navy seam line-art (lum < ~150).
+        placeholder = (chroma < 42) & (lum > 150) & (lum < 242)
         blob = cv2.erode(placeholder.astype(np.uint8) * 255, np.ones((3, 3), np.uint8), iterations=1)
         blob = cv2.dilate(blob, np.ones((5, 5), np.uint8), iterations=3)
         rgb[blob > 0] = np.array(fill, dtype=np.uint8)
