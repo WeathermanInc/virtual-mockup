@@ -3363,6 +3363,12 @@ class WorksheetExporter:
                     break
         if poly and len(poly) >= 3:
             self._fill_polygon(page, poly, fabric)
+            # White fabric on white page loses the trap — stroke navy outline.
+            if self._is_light_fabric(fabric):
+                pts = [_pt_xy(float(px), float(py)) for px, py in poly]
+                draw = ImageDraw.Draw(page)
+                width = max(3, int(round(2.5 * SCALE)))
+                draw.line(pts + [pts[0]], fill=NAVY + (255,), width=width, joint="curve")
 
     def _overlay_umbrella_product_geometry(
         self,
@@ -4041,10 +4047,7 @@ class WorksheetExporter:
         page: PILImage.Image,
         cover: tuple[float, float, float, float],
     ) -> None:
-        """Blank compact WM canopy icons without cutting south-panel seam strokes.
-
-        Keeps thin elongated ink (ribs / rim) and only clears squat icon blobs.
-        """
+        """Blank compact WM canopy icons without cutting south-panel seam strokes."""
         import cv2
         import numpy as np
 
@@ -4055,11 +4058,10 @@ class WorksheetExporter:
             return
         crop = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"))
         lum = crop.mean(axis=2)
-        chroma = crop.max(axis=2) - crop.min(axis=2)
-        dark = ((chroma < 70) & (lum < 210) & (lum > 15)).astype(np.uint8) * 255
+        # After uniform navy ink, icons are solid dark blobs — clear compact ones.
+        dark = (lum < 140).astype(np.uint8) * 255
         if int(dark.max()) == 0:
             return
-        # Break thin seam bridges so connected-component filter can drop ribs.
         dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
         n_labels, labels, stats, _ = cv2.connectedComponentsWithStats(dark, connectivity=8)
         keep = np.zeros_like(dark)
@@ -4067,16 +4069,15 @@ class WorksheetExporter:
             bw = int(stats[i, cv2.CC_STAT_WIDTH])
             bh = int(stats[i, cv2.CC_STAT_HEIGHT])
             area = int(stats[i, cv2.CC_STAT_AREA])
-            # Icons are compact squarish blobs; seams are long/thin.
-            if area < 12 or area > 900:
+            if area < 8 or area > 1200:
                 continue
             aspect = max(bw, bh) / max(1, min(bw, bh))
-            if aspect > 3.2:
+            if aspect > 3.5:
                 continue
             keep[labels == i] = 255
         if int(keep.max()) == 0:
             return
-        keep = cv2.dilate(keep, np.ones((2, 2), np.uint8), iterations=1)
+        keep = cv2.dilate(keep, np.ones((3, 3), np.uint8), iterations=1)
         crop[keep > 0] = (255, 255, 255)
         page.paste(PILImage.fromarray(crop), (x0, y0))
 
@@ -4108,12 +4109,11 @@ class WorksheetExporter:
         page: PILImage.Image,
         base: PILImage.Image,
     ) -> None:
-        """Redraw Top View seams as solid navy with a thin soft AA edge.
+        """Redraw Top View seams as solid navy at even stroke weight.
 
-        Official plate AA is pale and uneven — fine on a busy black front view
-        page, but ribs vanish on White. Detect all non-paper ink (including pale
-        AA), close 1px gaps, force opaque navy on cores, and keep only a light
-        1px AA ring (no heavy dilate).
+        Plate AA is pale and uneven on white page ground. Rebuild ink as:
+        thick fills (company-logo gore) kept, thin ribs/callouts closed and
+        thickened by 1px so every seam reads the same opaque navy.
         """
         import cv2
         import numpy as np
@@ -4128,7 +4128,6 @@ class WorksheetExporter:
         dst = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"), dtype=np.float32)
         lum = src.mean(axis=2)
         chroma = src.max(axis=2) - src.min(axis=2)
-        # Closing-strap grey fills only inside measured boxes (not seam AA).
         midgrey = (lum > 168) & (lum < 215) & (chroma < 40)
         strap_fill = np.zeros(lum.shape, dtype=bool)
         for box in UMBRELLA_TOPVIEW_STRAP_WIPES:
@@ -4139,17 +4138,22 @@ class WorksheetExporter:
             if sx1 > sx0 and sy1 > sy0:
                 strap_fill[sy0:sy1, sx0:sx1] = midgrey[sy0:sy1, sx0:sx1]
         paper = lum >= 246
-        # Pale AA ribs + navy callouts + company-logo gore.
-        ink = (~paper) & (~strap_fill) & ((lum < 230) | (chroma > 18))
+        ink = (~paper) & (~strap_fill) & ((lum < 232) | (chroma > 16))
         if not ink.any():
             return
+        ker = np.ones((3, 3), np.uint8)
         mask = ink.astype(np.uint8) * 255
-        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8), iterations=1)
-        core = mask > 0
-        # Soft ring only — cores stay fully opaque navy.
-        soft = cv2.GaussianBlur(core.astype(np.float32), (3, 3), 0.65)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, ker, iterations=1)
+        # Thick fills (logo gore) vs thin ribs/leaders.
+        thick = cv2.erode(mask, ker, iterations=2)
+        thick = cv2.dilate(thick, ker, iterations=2)
+        thin = cv2.bitwise_and(mask, cv2.bitwise_not(cv2.dilate(thick, ker, iterations=1)))
+        thin = cv2.dilate(thin, ker, iterations=1)  # uniform +1px rib weight
+        final = cv2.bitwise_or(thick, thin)
+        final[strap_fill] = 0
+        core = final > 0
+        soft = cv2.GaussianBlur(core.astype(np.float32), (3, 3), 0.45)
         coverage = np.clip(np.maximum(soft, core.astype(np.float32)), 0.0, 1.0)
-        coverage[strap_fill] = 0.0
         navy = np.array(NAVY, dtype=np.float32)
         for c in range(3):
             rebuilt = 255.0 * (1.0 - coverage) + navy[c] * coverage
