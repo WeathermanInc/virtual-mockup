@@ -137,6 +137,17 @@ UMBRELLA_TOPVIEW_STRAP_HAIRLINES: tuple[tuple[float, float, float], ...] = (
 )
 # Tight cover over the twin New WM Canopy Logo icons (south panel).
 UMBRELLA_TOPVIEW_WM_ICON: tuple[float, float, float, float] = (1505.0, 1072.0, 90.0, 42.0)
+# Company Logo gore on the 3 o'clock panel (PDF pts). Plate AA softens the
+# bottom edge on white; we hard-fill this polygon after restoring the schematic.
+UMBRELLA_TOPVIEW_LOGO_GORE: list[tuple[float, float]] = [
+    (1832.0, 960.0),
+    (1786.0, 979.0),
+    (1786.0, 1167.0),
+    (1834.0, 1186.5),
+    (1834.0, 960.0),
+]
+# Plate charcoal for the Company Logo placeholder (matches Paula fill ~86–87).
+UMBRELLA_TOPVIEW_LOGO_GORE_RGB: tuple[int, int, int] = (87, 87, 87)
 
 PAGE_TITLES: dict[int, str] = {
     1: "Walk",
@@ -3196,6 +3207,9 @@ class WorksheetExporter:
                 # Restore from ``base`` so light/dark fabrics share the same seams,
                 # then only clear strap fills / WM icons on light canopies.
                 self._restore_umbrella_topview_plate(page, base)
+                # Hard-fill Company Logo gore so plate AA does not read as a
+                # faded/clipped bottom edge (esp. on white page ground).
+                self._harden_umbrella_topview_logo_gore(page, base)
                 if self._is_light_fabric(fabric):
                     self._clear_umbrella_topview_placeholders(page, spec, fabric)
                     self._wipe_topview_dark_icons(page, UMBRELLA_TOPVIEW_WM_ICON)
@@ -4106,6 +4120,55 @@ class WorksheetExporter:
         if x1 - x0 < 16 or y1 - y0 < 16:
             return
         page.paste(base.crop((x0, y0, x1, y1)).convert(page.mode), (x0, y0))
+
+    def _harden_umbrella_topview_logo_gore(
+        self,
+        page: PILImage.Image,
+        base: PILImage.Image,
+    ) -> None:
+        """Paint the Company Logo gore opaque; keep navy seam ink from the plate.
+
+        Paula rasterizes the charcoal placeholder with soft AA along the lower
+        panel seam. On white ground that reads as a faded/clipped bottom edge
+        next to the crisp New WM Canopy Logo icons.
+        """
+        import cv2
+        import numpy as np
+
+        pts = np.array(
+            [_pt_xy(float(px), float(py)) for px, py in UMBRELLA_TOPVIEW_LOGO_GORE],
+            dtype=np.int32,
+        )
+        if len(pts) < 3:
+            return
+        pad = 6
+        x0 = max(0, int(pts[:, 0].min()) - pad)
+        y0 = max(0, int(pts[:, 1].min()) - pad)
+        x1 = min(page.width, int(pts[:, 0].max()) + pad)
+        y1 = min(page.height, int(pts[:, 1].max()) + pad)
+        if x1 - x0 < 8 or y1 - y0 < 8:
+            return
+        crop = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"))
+        base_crop = np.array(base.crop((x0, y0, x1, y1)).convert("RGB"))
+        local = pts - np.array([x0, y0], dtype=np.int32)
+        fill = np.array(UMBRELLA_TOPVIEW_LOGO_GORE_RGB, dtype=np.uint8)
+        mask = np.zeros(crop.shape[:2], dtype=np.uint8)
+        cv2.fillPoly(mask, [local], 255)
+        # Expand 2px into plate AA fringe so the bottom edge is opaque charcoal.
+        mask = cv2.dilate(mask, np.ones((3, 3), np.uint8), iterations=2)
+        br = base_crop.astype(np.int16)
+        base_lum = br.mean(axis=2)
+        navyish = (
+            (br[:, :, 2] > br[:, :, 0] + 15)
+            & (br[:, :, 2] > br[:, :, 1] + 8)
+            & (base_lum < 180)
+        )
+        paper = base_lum >= 245
+        paint = (mask > 0) & (~navyish) & (~paper)
+        crop[paint] = fill
+        # Preserve callout tip + panel seams (blue-dominant plate ink).
+        crop[navyish] = base_crop[navyish]
+        page.paste(PILImage.fromarray(crop), (x0, y0))
 
     def _blank_photo_logo_zone(
 
