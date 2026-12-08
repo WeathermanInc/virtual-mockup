@@ -3192,11 +3192,12 @@ class WorksheetExporter:
                 )
                 # Always clear the Walk Panel Sample grey artwork plate to fabric.
                 self._fill_umbrella_panel_poly(page, spec, fabric)
-                self._clear_umbrella_topview_placeholders(page, spec, fabric)
-                # Re-ink Top View seams after light-fabric strap wipes.
-                self._reinforce_umbrella_topview_ink(page, base, fabric)
+                # Top View stays pristine plate ink (excluded from fabric recolor).
+                # Restore from ``base`` so light/dark fabrics share the same seams,
+                # then only clear strap fills / WM icons on light canopies.
+                self._restore_umbrella_topview_plate(page, base)
                 if self._is_light_fabric(fabric):
-                    # WM icons sit on the south rim — wipe only after seams are navy.
+                    self._clear_umbrella_topview_placeholders(page, spec, fabric)
                     self._wipe_topview_dark_icons(page, UMBRELLA_TOPVIEW_WM_ICON)
                     self._draw_topview_strap_hairlines(page)
             skip_lifestyle_stamp = False
@@ -4087,60 +4088,24 @@ class WorksheetExporter:
             x1 = x0 + int(round(float(length) * SCALE))
             draw.line((x0, y0, x1, y0), fill=NAVY + (255,), width=stroke)
 
-    def _reinforce_umbrella_topview_ink(
+    def _restore_umbrella_topview_plate(
         self,
         page: PILImage.Image,
         base: PILImage.Image,
-        fabric: tuple[int, int, int],
     ) -> None:
-        """Restore Top View ink at even stroke weight on light fabrics.
+        """Paste the pristine Paula Top View schematic back onto the page.
 
-        Paula AA varies a lot (pale left ribs vs dark right gore). Soft-remap
-        alone left disseminated vs marked lines. Rebuild from a binary ink mask
-        with a 1px close + light Gaussian AA so every seam reads the same.
+        Fabric recolor is excluded from this region, but prior light-fabric
+        reinforce passes rewrote seams and made White diverge from Black.
+        Copying ``base`` keeps both colorways on the same official line art.
         """
-        import cv2
-        import numpy as np
-
-        if not self._is_light_fabric(fabric):
-            return
         x, y, w, h = _pts(UMBRELLA_TOPVIEW_REGION)
         x0, y0 = max(0, x), max(0, y)
         x1 = min(page.width, min(base.width, x + w))
         y1 = min(page.height, min(base.height, y + h))
         if x1 - x0 < 16 or y1 - y0 < 16:
             return
-        src = np.array(base.crop((x0, y0, x1, y1)).convert("RGB"), dtype=np.float32)
-        dst = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"), dtype=np.float32)
-        lum = src.mean(axis=2)
-        chroma = src.max(axis=2) - src.min(axis=2)
-        # Mid-grey Closing Strap fills — only inside measured strap boxes.
-        midgrey = (lum > 168) & (lum < 215) & (chroma < 40)
-        strap_fill = np.zeros(lum.shape, dtype=bool)
-        for box in UMBRELLA_TOPVIEW_STRAP_WIPES:
-            bx, by, bw, bh = _pts(box)
-            sx0, sy0 = max(0, bx - x0), max(0, by - y0)
-            sx1 = min(strap_fill.shape[1], bx + bw - x0)
-            sy1 = min(strap_fill.shape[0], by + bh - y0)
-            if sx1 > sx0 and sy1 > sy0:
-                strap_fill[sy0:sy1, sx0:sx1] = midgrey[sy0:sy1, sx0:sx1]
-        # Any non-paper plate ink (seams, labels, logo gore) — uniform rebuild.
-        ink = (lum < 228) & (chroma < 130) & (~strap_fill)
-        if not ink.any():
-            return
-        mask = ink.astype(np.uint8) * 255
-        # Close 1px gaps in pale AA without the heavy dilate that fattened ribs.
-        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8), iterations=1)
-        coverage = cv2.GaussianBlur(mask.astype(np.float32) / 255.0, (3, 3), 0.55)
-        coverage = np.clip(coverage * 1.08, 0.0, 1.0)
-        coverage[strap_fill] = 0.0
-        if float(coverage.max()) < 0.05:
-            return
-        navy = np.array(NAVY, dtype=np.float32)
-        for c in range(3):
-            rebuilt = 255.0 * (1.0 - coverage) + navy[c] * coverage
-            dst[:, :, c] = np.where(coverage > 0.04, rebuilt, dst[:, :, c])
-        page.paste(PILImage.fromarray(np.clip(dst, 0, 255).astype(np.uint8)), (x0, y0))
+        page.paste(base.crop((x0, y0, x1, y1)).convert(page.mode), (x0, y0))
 
     def _blank_photo_logo_zone(
 
