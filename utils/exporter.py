@@ -4078,12 +4078,12 @@ class WorksheetExporter:
         base: PILImage.Image,
         fabric: tuple[int, int, int],
     ) -> None:
-        """Restore navy Top View seam strokes on light fabrics.
+        """Restore Top View ink at Paula plate weight on light fabrics.
 
-        Re-stamps the full octagon (including south rim) from the pre-recolor
-        plate. Closing-strap plates stay wiped; WM icons are cleared afterward.
+        Binary navy paint + dilate made ribs too heavy while AA fringes stayed
+        faint. Soft-remap pre-recolor luminance to NAVY so stroke weight and
+        anti-aliasing match the official schematic (no thicken / promote pass).
         """
-        import cv2
         import numpy as np
 
         if not self._is_light_fabric(fabric):
@@ -4094,13 +4094,11 @@ class WorksheetExporter:
         y1 = min(page.height, min(base.height, y + h))
         if x1 - x0 < 16 or y1 - y0 < 16:
             return
-        src = np.array(base.crop((x0, y0, x1, y1)).convert("RGB"))
-        dst = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"))
+        src = np.array(base.crop((x0, y0, x1, y1)).convert("RGB"), dtype=np.float32)
+        dst = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"), dtype=np.float32)
         lum = src.mean(axis=2)
         chroma = src.max(axis=2) - src.min(axis=2)
-        # Include AA fringe so washed ribs don't stay mid-grey.
-        ink = (lum < 210) & (chroma < 120)
-        # Mid-grey Closing Strap fills — dense plates, not thin seam AA.
+        # Mid-grey Closing Strap fills stay wiped.
         strap_fill = (lum > 168) & (lum < 215) & (chroma < 40)
         skip = np.zeros(lum.shape, dtype=bool)
         for box in UMBRELLA_TOPVIEW_STRAP_WIPES:
@@ -4110,23 +4108,20 @@ class WorksheetExporter:
             sy1 = min(skip.shape[0], by + bh - y0)
             if sx1 > sx0 and sy1 > sy0:
                 skip[sy0:sy1, sx0:sx1] = True
-        ink = ink & (~skip) & (~strap_fill)
-        if not ink.any():
+        # Soft coverage from plate darkness (preserves thin AA + solid cores).
+        coverage = np.clip((248.0 - lum) / 178.0, 0.0, 1.0)
+        coverage = np.where(skip | strap_fill | (lum >= 246), 0.0, coverage)
+        # Mild lift for pale AA only — cores already ~1.0 stay put (no dilate).
+        pale = (coverage > 0.05) & (coverage < 0.55)
+        coverage = np.where(pale, np.clip(coverage * 1.35, 0.0, 1.0), coverage)
+        if float(coverage.max()) < 0.05:
             return
-        # Thicken so the full octagon reads evenly on white (incl. south rim).
-        mask = cv2.dilate(ink.astype(np.uint8) * 255, np.ones((3, 3), np.uint8), iterations=2)
-        paint = (mask > 0) & (~skip) & (~strap_fill)
-        navy = np.array(NAVY, dtype=np.uint8)
-        dst[paint] = navy
-        # Promote residual faint strokes still on the page.
-        dst_lum = dst.mean(axis=2)
-        dst_chroma = dst.max(axis=2) - dst.min(axis=2)
-        faint = (dst_lum > 110) & (dst_lum < 240) & (dst_chroma < 60) & (~skip)
-        near = cv2.dilate(paint.astype(np.uint8) * 255, np.ones((7, 7), np.uint8), iterations=1) > 0
-        promote = faint & near & (~strap_fill)
-        if promote.any():
-            dst[promote] = navy
-        page.paste(PILImage.fromarray(dst), (x0, y0))
+        navy = np.array(NAVY, dtype=np.float32)
+        # Rebuild ink from page white under coverage (clears prior thick paint).
+        for c in range(3):
+            rebuilt = 255.0 * (1.0 - coverage) + navy[c] * coverage
+            dst[:, :, c] = np.where(coverage > 0.02, rebuilt, dst[:, :, c])
+        page.paste(PILImage.fromarray(np.clip(dst, 0, 255).astype(np.uint8)), (x0, y0))
 
     def _blank_photo_logo_zone(
 
