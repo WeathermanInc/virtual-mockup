@@ -784,22 +784,18 @@ class WorksheetExporter:
     ) -> list[tuple[str, bytes]]:
         previews: list[tuple[str, bytes]] = []
         family = self._job_family(job)
-        # Umbrella line-art dies when a wide proof is browser-shrunk to the
-        # Streamlit column — emit near display width, then re-stroke.
-        target_w = min(max_width, 640) if family == "umbrella" else max_width
         for _page_no, title, page in self.iter_job_pages(job, logo):
             try:
                 # PNG — JPEG mosquito on mid-tone fabrics (Blush) reads as white
-                # spray around logo stamps. BOX keeps hard navy line-art from
-                # washing out (LANCZOS erased the Panel Sample bottom edge at
-                # Streamlit column widths).
+                # spray around logo stamps. Keep proof near 1400px so Streamlit
+                # stretch does not upscale a soft 640px bitmap.
                 rgb = page.convert("RGB")
                 full_size = rgb.size
-                if rgb.width > target_w:
-                    ratio = target_w / rgb.width
+                if rgb.width > max_width:
+                    ratio = max_width / rgb.width
                     rgb = rgb.resize(
-                        (target_w, max(1, int(rgb.height * ratio))),
-                        PILImage.Resampling.BOX,
+                        (max_width, max(1, int(rgb.height * ratio))),
+                        PILImage.Resampling.LANCZOS,
                     )
                 if family == "umbrella":
                     rgb = self._finish_umbrella_preview(rgb, full_size)
@@ -816,10 +812,10 @@ class WorksheetExporter:
         preview: PILImage.Image,
         full_size: tuple[int, int],
     ) -> PILImage.Image:
-        """Keep Top View / Panel Sample readable after preview shrink.
+        """Keep Top View / Panel Sample crisp on a high-res Streamlit proof.
 
-        PDF stays Paula-thin; the on-screen proof re-strokes trap + dim arrows
-        at a fixed 2px and snaps washed navy AA — never touches black logos.
+        PDF stays Paula-thin. Preview re-strokes trap + dim arrows a bit heavier
+        so a later column shrink still leaves opaque navy — never touches logos.
         """
         import cv2
         import numpy as np
@@ -851,10 +847,10 @@ class WorksheetExporter:
                 crop[mask > 0] = navy
                 arr[y0:y1, x0:x1] = crop
 
-        # Re-draw Panel Sample geometry at preview pixels (survives column width).
         out = PILImage.fromarray(arr)
         draw = ImageDraw.Draw(out)
-        stroke = 3  # proof pixels — survives a mild browser shrink from ~800px
+        # ~5px on a 1400-wide proof → ~2px after a typical column shrink.
+        stroke = max(3, int(round(5.0 * (pw / 1400.0))))
         poly_px = [
             (int(round(px * SCALE * sx)), int(round(py * SCALE * sy)))
             for px, py in WALK_PANEL_POLY
@@ -863,12 +859,12 @@ class WorksheetExporter:
             closed = poly_px + [poly_px[0]]
             for i in range(len(closed) - 1):
                 draw.line([closed[i], closed[i + 1]], fill=NAVY, width=stroke)
-        head = max(4, stroke * 3)
+        head = max(5, stroke * 2)
         half = max(2, head // 2)
         for x0, y0, x1, y1 in UMBRELLA_PANEL_DIM_ARROWS:
             px0, py0 = int(round(x0 * SCALE * sx)), int(round(y0 * SCALE * sy))
             px1, py1 = int(round(x1 * SCALE * sx)), int(round(y1 * SCALE * sy))
-            draw.line([(px0, py0), (px1, py1)], fill=NAVY, width=stroke)
+            draw.line([(px0, py0), (px1, py1)], fill=NAVY, width=max(2, stroke - 1))
             if abs(px1 - px0) >= abs(py1 - py0):
                 left, right = (px0, px1) if px0 <= px1 else (px1, px0)
                 y = py0
