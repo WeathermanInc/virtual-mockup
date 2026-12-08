@@ -137,15 +137,22 @@ UMBRELLA_TOPVIEW_STRAP_HAIRLINES: tuple[tuple[float, float, float], ...] = (
 )
 # Tight cover over the twin New WM Canopy Logo icons (south panel).
 UMBRELLA_TOPVIEW_WM_ICON: tuple[float, float, float, float] = (1505.0, 1072.0, 90.0, 42.0)
-# Company Logo gore on the 3 o'clock panel (PDF pts). Plate AA softens the
-# bottom edge on white; we hard-fill this polygon after restoring the schematic.
-UMBRELLA_TOPVIEW_LOGO_GORE: list[tuple[float, float]] = [
-    (1832.0, 960.0),
-    (1786.0, 979.0),
-    (1786.0, 1167.0),
-    (1834.0, 1186.5),
-    (1834.0, 960.0),
-]
+# Company Logo placement on the 3 o'clock panel (PDF pts: x, y, w, h).
+# Paula's charcoal stub tapers into a soft tip below this box — that reads as a
+# faded bottom. We paint a hard rectangle and wipe the tip back to paper.
+UMBRELLA_TOPVIEW_LOGO_BOX: tuple[float, float, float, float] = (
+    1786.0,
+    978.0,
+    48.0,
+    190.0,
+)
+# Extra cover under the box that clears the plate's tapered AA tip.
+UMBRELLA_TOPVIEW_LOGO_TIP_WIPE: tuple[float, float, float, float] = (
+    1786.0,
+    1167.0,
+    50.0,
+    28.0,
+)
 # Plate charcoal for the Company Logo placeholder (matches Paula fill ~86–87).
 UMBRELLA_TOPVIEW_LOGO_GORE_RGB: tuple[int, int, int] = (87, 87, 87)
 
@@ -4126,36 +4133,25 @@ class WorksheetExporter:
         page: PILImage.Image,
         base: PILImage.Image,
     ) -> None:
-        """Paint the Company Logo gore opaque; keep navy seam ink from the plate.
+        """Redraw Company Logo placement as a hard charcoal rectangle.
 
-        Paula rasterizes the charcoal placeholder with soft AA along the lower
-        panel seam. On white ground that reads as a faded/clipped bottom edge
-        next to the crisp New WM Canopy Logo icons.
+        The Paula plate's charcoal stub continues past a square bottom into a
+        tapering AA tip; on white that reads as a faded/clipped logo box.
+        Paint an opaque rectangle, wipe the tip to paper, keep navy seams.
         """
         import cv2
         import numpy as np
 
-        pts = np.array(
-            [_pt_xy(float(px), float(py)) for px, py in UMBRELLA_TOPVIEW_LOGO_GORE],
-            dtype=np.int32,
-        )
-        if len(pts) < 3:
-            return
-        pad = 6
-        x0 = max(0, int(pts[:, 0].min()) - pad)
-        y0 = max(0, int(pts[:, 1].min()) - pad)
-        x1 = min(page.width, int(pts[:, 0].max()) + pad)
-        y1 = min(page.height, int(pts[:, 1].max()) + pad)
+        bx, by, bw, bh = _pts(UMBRELLA_TOPVIEW_LOGO_BOX)
+        tx, ty, tw, th = _pts(UMBRELLA_TOPVIEW_LOGO_TIP_WIPE)
+        x0 = max(0, min(bx, tx) - 4)
+        y0 = max(0, min(by, ty) - 4)
+        x1 = min(page.width, max(bx + bw, tx + tw) + 4)
+        y1 = min(page.height, max(by + bh, ty + th) + 4)
         if x1 - x0 < 8 or y1 - y0 < 8:
             return
         crop = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"))
         base_crop = np.array(base.crop((x0, y0, x1, y1)).convert("RGB"))
-        local = pts - np.array([x0, y0], dtype=np.int32)
-        fill = np.array(UMBRELLA_TOPVIEW_LOGO_GORE_RGB, dtype=np.uint8)
-        mask = np.zeros(crop.shape[:2], dtype=np.uint8)
-        cv2.fillPoly(mask, [local], 255)
-        # Expand 2px into plate AA fringe so the bottom edge is opaque charcoal.
-        mask = cv2.dilate(mask, np.ones((3, 3), np.uint8), iterations=2)
         br = base_crop.astype(np.int16)
         base_lum = br.mean(axis=2)
         navyish = (
@@ -4163,10 +4159,22 @@ class WorksheetExporter:
             & (br[:, :, 2] > br[:, :, 1] + 8)
             & (base_lum < 180)
         )
-        paper = base_lum >= 245
-        paint = (mask > 0) & (~navyish) & (~paper)
-        crop[paint] = fill
-        # Preserve callout tip + panel seams (blue-dominant plate ink).
+        # Wipe plate taper + AA under the box back to paper white first.
+        tip = np.zeros(crop.shape[:2], dtype=bool)
+        tip[ty - y0 : ty - y0 + th, tx - x0 : tx - x0 + tw] = True
+        # Also clear any leftover charcoal crumbs just below the hard bottom.
+        tip[by - y0 + bh : by - y0 + bh + int(8 * SCALE), bx - x0 : bx - x0 + bw] = True
+        wipe = tip & (~navyish)
+        crop[wipe] = (255, 255, 255)
+        # Opaque hard rectangle (no AA bottom).
+        fill = UMBRELLA_TOPVIEW_LOGO_GORE_RGB
+        cv2.rectangle(
+            crop,
+            (bx - x0, by - y0),
+            (bx - x0 + bw - 1, by - y0 + bh - 1),
+            fill,
+            thickness=-1,
+        )
         crop[navyish] = base_crop[navyish]
         page.paste(PILImage.fromarray(crop), (x0, y0))
 
