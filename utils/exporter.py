@@ -125,6 +125,15 @@ UMBRELLA_GEOMETRY_OVERRIDE: dict[str, dict[str, tuple[float, float, float, float
 
 # Page-1 Top View schematic (PDF pts) — protect from fabric recolor / restore ink.
 UMBRELLA_TOPVIEW_REGION: tuple[float, float, float, float] = (1160.0, 620.0, 860.0, 620.0)
+# Panel Sample trap + cm callout arrows (white recolor was washing them out).
+UMBRELLA_PANEL_SAMPLE_REGION: tuple[float, float, float, float] = (280.0, 2020.0, 1580.0, 1120.0)
+# Walk page-1 Panel Sample dimension arrows (PDF pts) — restroke on light fabric.
+UMBRELLA_PANEL_DIM_ARROWS: tuple[tuple[float, float, float, float], ...] = (
+    (758.0, 2137.5, 1367.0, 2137.5),   # top width
+    (447.0, 3007.5, 1678.5, 3007.5),   # bottom width
+    (394.5, 2206.5, 394.5, 2955.0),    # visible height
+    (1748.5, 2504.0, 1748.5, 2955.5),  # artwork height + bottom margin
+)
 # Closing-strap mid-grey plates only (do not include WM — that sits on south seams).
 UMBRELLA_TOPVIEW_STRAP_WIPES: tuple[tuple[float, float, float, float], ...] = (
     (1525.0, 785.0, 110.0, 30.0),
@@ -3099,10 +3108,10 @@ class WorksheetExporter:
                         max_lum=125,
                     )
             elif fabric != black:
-                # Top View is navy line-art on paper — never shift it toward fabric
-                # (white recolor washed seams to ~lum 200 and the form disappeared).
+                # Top View + Panel Sample callout ink stay plate navy — white
+                # recolor was washing trap borders and cm arrows to near-invisible.
                 exclude = (
-                    [UMBRELLA_TOPVIEW_REGION]
+                    [UMBRELLA_TOPVIEW_REGION, UMBRELLA_PANEL_SAMPLE_REGION]
                     if family == "umbrella"
                     else None
                 )
@@ -3226,6 +3235,12 @@ class WorksheetExporter:
             self._stamp_header(page, spec, job)
             if family == "umbrella":
                 self._stamp_umbrella_panel_dims(page, spec, job, mark=mark)
+                # Re-stroke trap + dim arrows after wipes (plate hairlines vanish
+                # on white once preview-downscaled).
+                self._restroke_umbrella_panel_dims(page, fabric)
+                poly = spec.get("panel_poly")
+                if poly:
+                    self._stroke_umbrella_panel_poly(page, poly, fabric)
             # Wipe residual ghost text/lines beside white page ground (umbrella panel).
             for wipe in spec.get("white_wipes") or []:
                 self._fill_cover(page, wipe, (255, 255, 255))
@@ -3347,6 +3362,35 @@ class WorksheetExporter:
         for box in boxes:
             self._wipe_topview_midgrey(page, tuple(float(v) for v in box))
 
+    def _restroke_umbrella_panel_dims(
+        self,
+        page: PILImage.Image,
+        fabric: tuple[int, int, int],
+    ) -> None:
+        """Opaque navy dim arrows so white-preview hairlines stay readable."""
+        if not self._is_light_fabric(fabric):
+            return
+        draw = ImageDraw.Draw(page)
+        for x0, y0, x1, y1 in UMBRELLA_PANEL_DIM_ARROWS:
+            self._draw_hairline_arrow(
+                draw, x0, y0, x1, y1, color=NAVY + (255,), stroke_pt=4.0
+            )
+
+    def _stroke_umbrella_panel_poly(
+        self,
+        page: PILImage.Image,
+        poly: list[tuple[float, float]],
+        fabric: tuple[int, int, int],
+    ) -> None:
+        """Navy trap outline so light fabric fill does not vanish on white page."""
+        if not poly or len(poly) < 3 or not self._is_light_fabric(fabric):
+            return
+        pts = [_pt_xy(float(px), float(py)) for px, py in poly]
+        draw = ImageDraw.Draw(page)
+        # ~4.5 pt — stays readable after Streamlit LANCZOS preview downscale.
+        width = max(5, int(round(4.5 * SCALE)))
+        draw.line(pts + [pts[0]], fill=NAVY + (255,), width=width, joint="curve")
+
     def _fill_umbrella_panel_poly(
 
         self,
@@ -3363,12 +3407,7 @@ class WorksheetExporter:
                     break
         if poly and len(poly) >= 3:
             self._fill_polygon(page, poly, fabric)
-            # White fabric on white page loses the trap — stroke navy outline.
-            if self._is_light_fabric(fabric):
-                pts = [_pt_xy(float(px), float(py)) for px, py in poly]
-                draw = ImageDraw.Draw(page)
-                width = max(3, int(round(2.5 * SCALE)))
-                draw.line(pts + [pts[0]], fill=NAVY + (255,), width=width, joint="curve")
+            self._stroke_umbrella_panel_poly(page, poly, fabric)
 
     def _overlay_umbrella_product_geometry(
         self,
@@ -4653,11 +4692,12 @@ class WorksheetExporter:
         y1: float,
         *,
         color: tuple[int, int, int, int] = NAVY + (255,),
+        stroke_pt: float = 2.0,
     ) -> None:
-        """Crisp 2 pt hairline with small triangular heads (Paula v2 proportions)."""
+        """Crisp hairline with small triangular heads (Paula v2 proportions)."""
         px0, py0 = _pt_xy(x0, y0)
         px1, py1 = _pt_xy(x1, y1)
-        stroke = max(2, int(round(2.0 * SCALE)))
+        stroke = max(2, int(round(float(stroke_pt) * SCALE)))
         head = max(6, int(round(8.0 * SCALE)))
         half = max(3, head // 2)
         draw.line([(px0, py0), (px1, py1)], fill=color, width=stroke)
