@@ -130,6 +130,11 @@ UMBRELLA_TOPVIEW_STRAP_WIPES: tuple[tuple[float, float, float, float], ...] = (
     (1525.0, 785.0, 110.0, 30.0),
     (1525.0, 868.0, 105.0, 30.0),
 )
+# Thin navy hairlines redrawn after strap-fill wipe (x, y, length_pt).
+UMBRELLA_TOPVIEW_STRAP_HAIRLINES: tuple[tuple[float, float, float], ...] = (
+    (1535.5, 799.5, 85.0),
+    (1535.5, 883.5, 78.0),
+)
 # Tight cover over the twin New WM Canopy Logo icons (south panel).
 UMBRELLA_TOPVIEW_WM_ICON: tuple[float, float, float, float] = (1505.0, 1072.0, 90.0, 42.0)
 
@@ -3190,9 +3195,10 @@ class WorksheetExporter:
                 self._clear_umbrella_topview_placeholders(page, spec, fabric)
                 # Re-ink Top View seams after light-fabric strap wipes.
                 self._reinforce_umbrella_topview_ink(page, base, fabric)
-                # WM icons sit on the south rim — wipe only after seams are navy.
                 if self._is_light_fabric(fabric):
+                    # WM icons sit on the south rim — wipe only after seams are navy.
                     self._wipe_topview_dark_icons(page, UMBRELLA_TOPVIEW_WM_ICON)
+                    self._draw_topview_strap_hairlines(page)
             skip_lifestyle_stamp = False
             if geometry_key:
                 overlaid = self._overlay_umbrella_product_geometry(
@@ -4072,18 +4078,28 @@ class WorksheetExporter:
         crop[keep > 0] = (255, 255, 255)
         page.paste(PILImage.fromarray(crop), (x0, y0))
 
+    def _draw_topview_strap_hairlines(self, page: PILImage.Image) -> None:
+        """Redraw Closing Strap marks as thin navy strokes after grey-fill wipe."""
+        draw = ImageDraw.Draw(page)
+        stroke = max(2, int(round(1.6 * SCALE)))
+        for x, y, length in UMBRELLA_TOPVIEW_STRAP_HAIRLINES:
+            x0, y0 = _pt_xy(float(x), float(y))
+            x1 = x0 + int(round(float(length) * SCALE))
+            draw.line((x0, y0, x1, y0), fill=NAVY + (255,), width=stroke)
+
     def _reinforce_umbrella_topview_ink(
         self,
         page: PILImage.Image,
         base: PILImage.Image,
         fabric: tuple[int, int, int],
     ) -> None:
-        """Restore Top View ink at Paula plate weight on light fabrics.
+        """Restore Top View ink at even stroke weight on light fabrics.
 
-        Binary navy paint + dilate made ribs too heavy while AA fringes stayed
-        faint. Soft-remap pre-recolor luminance to NAVY so stroke weight and
-        anti-aliasing match the official schematic (no thicken / promote pass).
+        Paula AA varies a lot (pale left ribs vs dark right gore). Soft-remap
+        alone left disseminated vs marked lines. Rebuild from a binary ink mask
+        with a 1px close + light Gaussian AA so every seam reads the same.
         """
+        import cv2
         import numpy as np
 
         if not self._is_light_fabric(fabric):
@@ -4098,29 +4114,32 @@ class WorksheetExporter:
         dst = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"), dtype=np.float32)
         lum = src.mean(axis=2)
         chroma = src.max(axis=2) - src.min(axis=2)
-        # Mid-grey Closing Strap fills stay wiped.
-        strap_fill = (lum > 168) & (lum < 215) & (chroma < 40)
-        skip = np.zeros(lum.shape, dtype=bool)
+        # Mid-grey Closing Strap fills — only inside measured strap boxes.
+        midgrey = (lum > 168) & (lum < 215) & (chroma < 40)
+        strap_fill = np.zeros(lum.shape, dtype=bool)
         for box in UMBRELLA_TOPVIEW_STRAP_WIPES:
             bx, by, bw, bh = _pts(box)
             sx0, sy0 = max(0, bx - x0), max(0, by - y0)
-            sx1 = min(skip.shape[1], bx + bw - x0)
-            sy1 = min(skip.shape[0], by + bh - y0)
+            sx1 = min(strap_fill.shape[1], bx + bw - x0)
+            sy1 = min(strap_fill.shape[0], by + bh - y0)
             if sx1 > sx0 and sy1 > sy0:
-                skip[sy0:sy1, sx0:sx1] = True
-        # Soft coverage from plate darkness (preserves thin AA + solid cores).
-        coverage = np.clip((248.0 - lum) / 178.0, 0.0, 1.0)
-        coverage = np.where(skip | strap_fill | (lum >= 246), 0.0, coverage)
-        # Mild lift for pale AA only — cores already ~1.0 stay put (no dilate).
-        pale = (coverage > 0.05) & (coverage < 0.55)
-        coverage = np.where(pale, np.clip(coverage * 1.35, 0.0, 1.0), coverage)
+                strap_fill[sy0:sy1, sx0:sx1] = midgrey[sy0:sy1, sx0:sx1]
+        # Any non-paper plate ink (seams, labels, logo gore) — uniform rebuild.
+        ink = (lum < 228) & (chroma < 130) & (~strap_fill)
+        if not ink.any():
+            return
+        mask = ink.astype(np.uint8) * 255
+        # Close 1px gaps in pale AA without the heavy dilate that fattened ribs.
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8), iterations=1)
+        coverage = cv2.GaussianBlur(mask.astype(np.float32) / 255.0, (3, 3), 0.55)
+        coverage = np.clip(coverage * 1.08, 0.0, 1.0)
+        coverage[strap_fill] = 0.0
         if float(coverage.max()) < 0.05:
             return
         navy = np.array(NAVY, dtype=np.float32)
-        # Rebuild ink from page white under coverage (clears prior thick paint).
         for c in range(3):
             rebuilt = 255.0 * (1.0 - coverage) + navy[c] * coverage
-            dst[:, :, c] = np.where(coverage > 0.02, rebuilt, dst[:, :, c])
+            dst[:, :, c] = np.where(coverage > 0.04, rebuilt, dst[:, :, c])
         page.paste(PILImage.fromarray(np.clip(dst, 0, 255).astype(np.uint8)), (x0, y0))
 
     def _blank_photo_logo_zone(
