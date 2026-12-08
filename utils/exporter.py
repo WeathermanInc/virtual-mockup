@@ -799,7 +799,7 @@ class WorksheetExporter:
                         PILImage.Resampling.BOX,
                     )
                 if family == "umbrella":
-                    rgb = self._harden_umbrella_preview_ink(rgb, full_size)
+                    rgb = self._finish_umbrella_preview(rgb, full_size)
                 buf = BytesIO()
                 _ = quality
                 rgb.save(buf, format="PNG", optimize=True)
@@ -808,12 +808,16 @@ class WorksheetExporter:
                 print("Exporter Error:", traceback.format_exc(), flush=True)
         return previews
 
-    def _harden_umbrella_preview_ink(
+    def _finish_umbrella_preview(
         self,
         preview: PILImage.Image,
         full_size: tuple[int, int],
     ) -> PILImage.Image:
-        """Snap washed Top View / Panel Sample ink back to opaque navy after resize."""
+        """Keep Top View / Panel Sample readable after preview shrink.
+
+        PDF stays Paula-thin; the on-screen proof re-strokes trap + dim arrows
+        at a fixed 2px and snaps washed navy AA — never touches black logos.
+        """
         import cv2
         import numpy as np
 
@@ -824,7 +828,8 @@ class WorksheetExporter:
         sx, sy = pw / float(fw), ph / float(fh)
         arr = np.array(preview.convert("RGB"))
         navy = np.array(NAVY, dtype=np.uint8)
-        ker = np.ones((3, 3), np.uint8)
+        navy_i = navy.astype(np.int16)
+        ker = np.ones((2, 2), np.uint8)
         for box in (UMBRELLA_TOPVIEW_REGION, UMBRELLA_PANEL_SAMPLE_REGION):
             x, y, w, h = _pts(box)
             x0, y0 = max(0, int(x * sx)), max(0, int(y * sy))
@@ -832,19 +837,58 @@ class WorksheetExporter:
             if x1 - x0 < 8 or y1 - y0 < 8:
                 continue
             crop = arr[y0:y1, x0:x1]
-            lum = crop.max(axis=2)
-            chroma = crop.max(axis=2) - crop.min(axis=2)
-            dist = np.abs(crop.astype(np.int16) - navy.astype(np.int16)).sum(axis=2)
-            # Near-navy AA + charcoal hairlines; skip paper and pale fabric fill.
-            ink = (dist < 150) | ((lum < 170) & (chroma < 55))
-            if not ink.any():
-                continue
-            mask = ink.astype(np.uint8) * 255
-            # +2px so a further browser shrink (1400→column) keeps a solid run.
-            mask = cv2.dilate(mask, ker, iterations=2)
-            crop[mask > 0] = navy
-            arr[y0:y1, x0:x1] = crop
-        return PILImage.fromarray(arr)
+            dist = np.abs(crop.astype(np.int16) - navy_i).sum(axis=2)
+            b = crop[:, :, 2].astype(np.int16)
+            g = crop[:, :, 1].astype(np.int16)
+            r = crop[:, :, 0].astype(np.int16)
+            navyish = (dist < 110) & (b > r + 20) & (b > g + 10)
+            if navyish.any():
+                mask = navyish.astype(np.uint8) * 255
+                mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, ker, iterations=1)
+                crop[mask > 0] = navy
+                arr[y0:y1, x0:x1] = crop
+
+        # Re-draw Panel Sample geometry at preview pixels (survives column width).
+        out = PILImage.fromarray(arr)
+        draw = ImageDraw.Draw(out)
+        stroke = 2  # proof pixels — Paula-thin, still readable at column width
+        poly_px = [
+            (int(round(px * SCALE * sx)), int(round(py * SCALE * sy)))
+            for px, py in WALK_PANEL_POLY
+        ]
+        if len(poly_px) >= 3:
+            closed = poly_px + [poly_px[0]]
+            for i in range(len(closed) - 1):
+                draw.line([closed[i], closed[i + 1]], fill=NAVY, width=stroke)
+        head = max(4, stroke * 3)
+        half = max(2, head // 2)
+        for x0, y0, x1, y1 in UMBRELLA_PANEL_DIM_ARROWS:
+            px0, py0 = int(round(x0 * SCALE * sx)), int(round(y0 * SCALE * sy))
+            px1, py1 = int(round(x1 * SCALE * sx)), int(round(y1 * SCALE * sy))
+            draw.line([(px0, py0), (px1, py1)], fill=NAVY, width=stroke)
+            if abs(px1 - px0) >= abs(py1 - py0):
+                left, right = (px0, px1) if px0 <= px1 else (px1, px0)
+                y = py0
+                draw.polygon(
+                    [(left, y), (left + head, y - half), (left + head, y + half)],
+                    fill=NAVY,
+                )
+                draw.polygon(
+                    [(right, y), (right - head, y - half), (right - head, y + half)],
+                    fill=NAVY,
+                )
+            else:
+                top, bottom = (py0, py1) if py0 <= py1 else (py1, py0)
+                x = px0
+                draw.polygon(
+                    [(x, top), (x - half, top + head), (x + half, top + head)],
+                    fill=NAVY,
+                )
+                draw.polygon(
+                    [(x, bottom), (x - half, bottom - head), (x + half, bottom - head)],
+                    fill=NAVY,
+                )
+        return out
 
     def _preview_backpack_pdf_template(
         self,
@@ -3416,7 +3460,7 @@ class WorksheetExporter:
         draw = ImageDraw.Draw(page)
         for x0, y0, x1, y1 in UMBRELLA_PANEL_DIM_ARROWS:
             self._draw_hairline_arrow(
-                draw, x0, y0, x1, y1, color=NAVY + (255,), stroke_pt=6.0
+                draw, x0, y0, x1, y1, color=NAVY + (255,), stroke_pt=2.5
             )
 
     def _stroke_umbrella_panel_poly(
@@ -3430,9 +3474,8 @@ class WorksheetExporter:
             return
         pts = [_pt_xy(float(px), float(py)) for px, py in poly]
         draw = ImageDraw.Draw(page)
-        # ~10 pt — Streamlit column (~560px) was erasing a 4.5 pt bottom edge.
-        width = max(12, int(round(10.0 * SCALE)))
-        # Draw each edge (no joint) so the long bottom run stays full weight.
+        # Paula-weight ~2.5 pt — heavy 10 pt strokes looked like a marker pen.
+        width = max(3, int(round(2.5 * SCALE)))
         closed = pts + [pts[0]]
         for i in range(len(closed) - 1):
             draw.line([closed[i], closed[i + 1]], fill=NAVY + (255,), width=width)
