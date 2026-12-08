@@ -783,18 +783,23 @@ class WorksheetExporter:
         quality: int = 88,
     ) -> list[tuple[str, bytes]]:
         previews: list[tuple[str, bytes]] = []
+        family = self._job_family(job)
         for _page_no, title, page in self.iter_job_pages(job, logo):
             try:
                 # PNG — JPEG mosquito on mid-tone fabrics (Blush) reads as white
-                # spray around logo stamps. Soft LANCZOS downscale keeps alpha
-                # blend; no binary restamp (that left speck islands).
+                # spray around logo stamps. BOX keeps hard navy line-art from
+                # washing out (LANCZOS erased the Panel Sample bottom edge at
+                # Streamlit column widths).
                 rgb = page.convert("RGB")
+                full_size = rgb.size
                 if rgb.width > max_width:
                     ratio = max_width / rgb.width
                     rgb = rgb.resize(
                         (max_width, max(1, int(rgb.height * ratio))),
-                        PILImage.Resampling.LANCZOS,
+                        PILImage.Resampling.BOX,
                     )
+                if family == "umbrella":
+                    rgb = self._harden_umbrella_preview_ink(rgb, full_size)
                 buf = BytesIO()
                 _ = quality
                 rgb.save(buf, format="PNG", optimize=True)
@@ -802,6 +807,44 @@ class WorksheetExporter:
             except Exception:
                 print("Exporter Error:", traceback.format_exc(), flush=True)
         return previews
+
+    def _harden_umbrella_preview_ink(
+        self,
+        preview: PILImage.Image,
+        full_size: tuple[int, int],
+    ) -> PILImage.Image:
+        """Snap washed Top View / Panel Sample ink back to opaque navy after resize."""
+        import cv2
+        import numpy as np
+
+        fw, fh = full_size
+        pw, ph = preview.size
+        if fw < 1 or fh < 1:
+            return preview
+        sx, sy = pw / float(fw), ph / float(fh)
+        arr = np.array(preview.convert("RGB"))
+        navy = np.array(NAVY, dtype=np.uint8)
+        ker = np.ones((3, 3), np.uint8)
+        for box in (UMBRELLA_TOPVIEW_REGION, UMBRELLA_PANEL_SAMPLE_REGION):
+            x, y, w, h = _pts(box)
+            x0, y0 = max(0, int(x * sx)), max(0, int(y * sy))
+            x1, y1 = min(pw, int((x + w) * sx)), min(ph, int((y + h) * sy))
+            if x1 - x0 < 8 or y1 - y0 < 8:
+                continue
+            crop = arr[y0:y1, x0:x1]
+            lum = crop.max(axis=2)
+            chroma = crop.max(axis=2) - crop.min(axis=2)
+            dist = np.abs(crop.astype(np.int16) - navy.astype(np.int16)).sum(axis=2)
+            # Near-navy AA + charcoal hairlines; skip paper and pale fabric fill.
+            ink = (dist < 150) | ((lum < 170) & (chroma < 55))
+            if not ink.any():
+                continue
+            mask = ink.astype(np.uint8) * 255
+            # +2px so a further browser shrink (1400→column) keeps a solid run.
+            mask = cv2.dilate(mask, ker, iterations=2)
+            crop[mask > 0] = navy
+            arr[y0:y1, x0:x1] = crop
+        return PILImage.fromarray(arr)
 
     def _preview_backpack_pdf_template(
         self,
@@ -3373,7 +3416,7 @@ class WorksheetExporter:
         draw = ImageDraw.Draw(page)
         for x0, y0, x1, y1 in UMBRELLA_PANEL_DIM_ARROWS:
             self._draw_hairline_arrow(
-                draw, x0, y0, x1, y1, color=NAVY + (255,), stroke_pt=4.0
+                draw, x0, y0, x1, y1, color=NAVY + (255,), stroke_pt=6.0
             )
 
     def _stroke_umbrella_panel_poly(
@@ -3387,9 +3430,12 @@ class WorksheetExporter:
             return
         pts = [_pt_xy(float(px), float(py)) for px, py in poly]
         draw = ImageDraw.Draw(page)
-        # ~4.5 pt — stays readable after Streamlit LANCZOS preview downscale.
-        width = max(5, int(round(4.5 * SCALE)))
-        draw.line(pts + [pts[0]], fill=NAVY + (255,), width=width, joint="curve")
+        # ~10 pt — Streamlit column (~560px) was erasing a 4.5 pt bottom edge.
+        width = max(12, int(round(10.0 * SCALE)))
+        # Draw each edge (no joint) so the long bottom run stays full weight.
+        closed = pts + [pts[0]]
+        for i in range(len(closed) - 1):
+            draw.line([closed[i], closed[i + 1]], fill=NAVY + (255,), width=width)
 
     def _fill_umbrella_panel_poly(
 
