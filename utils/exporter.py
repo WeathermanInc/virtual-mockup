@@ -125,15 +125,6 @@ UMBRELLA_GEOMETRY_OVERRIDE: dict[str, dict[str, tuple[float, float, float, float
 
 # Page-1 Top View schematic (PDF pts) — protect from fabric recolor / restore ink.
 UMBRELLA_TOPVIEW_REGION: tuple[float, float, float, float] = (1160.0, 620.0, 860.0, 620.0)
-# Panel Sample trap + cm callout arrows (white recolor was washing them out).
-UMBRELLA_PANEL_SAMPLE_REGION: tuple[float, float, float, float] = (280.0, 2020.0, 1580.0, 1120.0)
-# Walk page-1 Panel Sample dimension arrows (PDF pts) — restroke on light fabric.
-UMBRELLA_PANEL_DIM_ARROWS: tuple[tuple[float, float, float, float], ...] = (
-    (758.0, 2137.5, 1367.0, 2137.5),   # top width
-    (447.0, 3007.5, 1678.5, 3007.5),   # bottom width
-    (394.5, 2206.5, 394.5, 2955.0),    # visible height
-    (1748.5, 2504.0, 1748.5, 2955.5),  # artwork height + bottom margin
-)
 # Closing-strap mid-grey plates only (do not include WM — that sits on south seams).
 UMBRELLA_TOPVIEW_STRAP_WIPES: tuple[tuple[float, float, float, float], ...] = (
     (1525.0, 785.0, 110.0, 30.0),
@@ -783,22 +774,18 @@ class WorksheetExporter:
         quality: int = 88,
     ) -> list[tuple[str, bytes]]:
         previews: list[tuple[str, bytes]] = []
-        family = self._job_family(job)
         for _page_no, title, page in self.iter_job_pages(job, logo):
             try:
                 # PNG — JPEG mosquito on mid-tone fabrics (Blush) reads as white
-                # spray around logo stamps. Keep proof near 1400px so Streamlit
-                # stretch does not upscale a soft 640px bitmap.
+                # spray around logo stamps. Soft LANCZOS downscale keeps alpha
+                # blend; no binary restamp (that left speck islands).
                 rgb = page.convert("RGB")
-                full_size = rgb.size
                 if rgb.width > max_width:
                     ratio = max_width / rgb.width
                     rgb = rgb.resize(
                         (max_width, max(1, int(rgb.height * ratio))),
                         PILImage.Resampling.LANCZOS,
                     )
-                if family == "umbrella":
-                    rgb = self._finish_umbrella_preview(rgb, full_size)
                 buf = BytesIO()
                 _ = quality
                 rgb.save(buf, format="PNG", optimize=True)
@@ -806,88 +793,6 @@ class WorksheetExporter:
             except Exception:
                 print("Exporter Error:", traceback.format_exc(), flush=True)
         return previews
-
-    def _finish_umbrella_preview(
-        self,
-        preview: PILImage.Image,
-        full_size: tuple[int, int],
-    ) -> PILImage.Image:
-        """Keep Top View / Panel Sample crisp on a high-res Streamlit proof.
-
-        PDF stays Paula-thin. Preview re-strokes trap + dim arrows a bit heavier
-        so a later column shrink still leaves opaque navy — never touches logos.
-        """
-        import cv2
-        import numpy as np
-
-        fw, fh = full_size
-        pw, ph = preview.size
-        if fw < 1 or fh < 1:
-            return preview
-        sx, sy = pw / float(fw), ph / float(fh)
-        arr = np.array(preview.convert("RGB"))
-        navy = np.array(NAVY, dtype=np.uint8)
-        navy_i = navy.astype(np.int16)
-        ker = np.ones((2, 2), np.uint8)
-        for box in (UMBRELLA_TOPVIEW_REGION, UMBRELLA_PANEL_SAMPLE_REGION):
-            x, y, w, h = _pts(box)
-            x0, y0 = max(0, int(x * sx)), max(0, int(y * sy))
-            x1, y1 = min(pw, int((x + w) * sx)), min(ph, int((y + h) * sy))
-            if x1 - x0 < 8 or y1 - y0 < 8:
-                continue
-            crop = arr[y0:y1, x0:x1]
-            dist = np.abs(crop.astype(np.int16) - navy_i).sum(axis=2)
-            b = crop[:, :, 2].astype(np.int16)
-            g = crop[:, :, 1].astype(np.int16)
-            r = crop[:, :, 0].astype(np.int16)
-            navyish = (dist < 110) & (b > r + 20) & (b > g + 10)
-            if navyish.any():
-                mask = navyish.astype(np.uint8) * 255
-                mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, ker, iterations=1)
-                crop[mask > 0] = navy
-                arr[y0:y1, x0:x1] = crop
-
-        out = PILImage.fromarray(arr)
-        draw = ImageDraw.Draw(out)
-        # ~5px on a 1400-wide proof → ~2px after a typical column shrink.
-        stroke = max(3, int(round(5.0 * (pw / 1400.0))))
-        poly_px = [
-            (int(round(px * SCALE * sx)), int(round(py * SCALE * sy)))
-            for px, py in WALK_PANEL_POLY
-        ]
-        if len(poly_px) >= 3:
-            closed = poly_px + [poly_px[0]]
-            for i in range(len(closed) - 1):
-                draw.line([closed[i], closed[i + 1]], fill=NAVY, width=stroke)
-        head = max(5, stroke * 2)
-        half = max(2, head // 2)
-        for x0, y0, x1, y1 in UMBRELLA_PANEL_DIM_ARROWS:
-            px0, py0 = int(round(x0 * SCALE * sx)), int(round(y0 * SCALE * sy))
-            px1, py1 = int(round(x1 * SCALE * sx)), int(round(y1 * SCALE * sy))
-            draw.line([(px0, py0), (px1, py1)], fill=NAVY, width=max(2, stroke - 1))
-            if abs(px1 - px0) >= abs(py1 - py0):
-                left, right = (px0, px1) if px0 <= px1 else (px1, px0)
-                y = py0
-                draw.polygon(
-                    [(left, y), (left + head, y - half), (left + head, y + half)],
-                    fill=NAVY,
-                )
-                draw.polygon(
-                    [(right, y), (right - head, y - half), (right - head, y + half)],
-                    fill=NAVY,
-                )
-            else:
-                top, bottom = (py0, py1) if py0 <= py1 else (py1, py0)
-                x = px0
-                draw.polygon(
-                    [(x, top), (x - half, top + head), (x + half, top + head)],
-                    fill=NAVY,
-                )
-                draw.polygon(
-                    [(x, bottom), (x - half, bottom - head), (x + half, bottom - head)],
-                    fill=NAVY,
-                )
-        return out
 
     def _preview_backpack_pdf_template(
         self,
@@ -3194,10 +3099,10 @@ class WorksheetExporter:
                         max_lum=125,
                     )
             elif fabric != black:
-                # Top View + Panel Sample callout ink stay plate navy — white
-                # recolor was washing trap borders and cm arrows to near-invisible.
+                # Top View is navy line-art on paper — never shift it toward fabric
+                # (white recolor washed seams to ~lum 200 and the form disappeared).
                 exclude = (
-                    [UMBRELLA_TOPVIEW_REGION, UMBRELLA_PANEL_SAMPLE_REGION]
+                    [UMBRELLA_TOPVIEW_REGION]
                     if family == "umbrella"
                     else None
                 )
@@ -3287,11 +3192,10 @@ class WorksheetExporter:
                 )
                 # Always clear the Walk Panel Sample grey artwork plate to fabric.
                 self._fill_umbrella_panel_poly(page, spec, fabric)
-                # Top View: restore Paula plate, then ink every seam solid navy so
-                # White/Black share the same readable schematic (plate AA alone is
-                # too faint on white page ground).
+                # Top View stays pristine plate ink (excluded from fabric recolor).
+                # Restore from ``base`` so light/dark fabrics share the same seams,
+                # then only clear strap fills / WM icons on light canopies.
                 self._restore_umbrella_topview_plate(page, base)
-                self._ink_umbrella_topview_uniform(page, base)
                 if self._is_light_fabric(fabric):
                     self._clear_umbrella_topview_placeholders(page, spec, fabric)
                     self._wipe_topview_dark_icons(page, UMBRELLA_TOPVIEW_WM_ICON)
@@ -3321,12 +3225,6 @@ class WorksheetExporter:
             self._stamp_header(page, spec, job)
             if family == "umbrella":
                 self._stamp_umbrella_panel_dims(page, spec, job, mark=mark)
-                # Re-stroke trap + dim arrows after wipes (plate hairlines vanish
-                # on white once preview-downscaled).
-                self._restroke_umbrella_panel_dims(page, fabric)
-                poly = spec.get("panel_poly")
-                if poly:
-                    self._stroke_umbrella_panel_poly(page, poly, fabric)
             # Wipe residual ghost text/lines beside white page ground (umbrella panel).
             for wipe in spec.get("white_wipes") or []:
                 self._fill_cover(page, wipe, (255, 255, 255))
@@ -3448,37 +3346,6 @@ class WorksheetExporter:
         for box in boxes:
             self._wipe_topview_midgrey(page, tuple(float(v) for v in box))
 
-    def _restroke_umbrella_panel_dims(
-        self,
-        page: PILImage.Image,
-        fabric: tuple[int, int, int],
-    ) -> None:
-        """Opaque navy dim arrows so white-preview hairlines stay readable."""
-        if not self._is_light_fabric(fabric):
-            return
-        draw = ImageDraw.Draw(page)
-        for x0, y0, x1, y1 in UMBRELLA_PANEL_DIM_ARROWS:
-            self._draw_hairline_arrow(
-                draw, x0, y0, x1, y1, color=NAVY + (255,), stroke_pt=2.5
-            )
-
-    def _stroke_umbrella_panel_poly(
-        self,
-        page: PILImage.Image,
-        poly: list[tuple[float, float]],
-        fabric: tuple[int, int, int],
-    ) -> None:
-        """Navy trap outline so light fabric fill does not vanish on white page."""
-        if not poly or len(poly) < 3 or not self._is_light_fabric(fabric):
-            return
-        pts = [_pt_xy(float(px), float(py)) for px, py in poly]
-        draw = ImageDraw.Draw(page)
-        # Paula-weight ~2.5 pt — heavy 10 pt strokes looked like a marker pen.
-        width = max(3, int(round(2.5 * SCALE)))
-        closed = pts + [pts[0]]
-        for i in range(len(closed) - 1):
-            draw.line([closed[i], closed[i + 1]], fill=NAVY + (255,), width=width)
-
     def _fill_umbrella_panel_poly(
 
         self,
@@ -3495,7 +3362,6 @@ class WorksheetExporter:
                     break
         if poly and len(poly) >= 3:
             self._fill_polygon(page, poly, fabric)
-            self._stroke_umbrella_panel_poly(page, poly, fabric)
 
     def _overlay_umbrella_product_geometry(
         self,
@@ -4174,7 +4040,10 @@ class WorksheetExporter:
         page: PILImage.Image,
         cover: tuple[float, float, float, float],
     ) -> None:
-        """Blank compact WM canopy icons without cutting south-panel seam strokes."""
+        """Blank compact WM canopy icons without cutting south-panel seam strokes.
+
+        Keeps thin elongated ink (ribs / rim) and only clears squat icon blobs.
+        """
         import cv2
         import numpy as np
 
@@ -4185,10 +4054,11 @@ class WorksheetExporter:
             return
         crop = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"))
         lum = crop.mean(axis=2)
-        # After uniform navy ink, icons are solid dark blobs — clear compact ones.
-        dark = (lum < 140).astype(np.uint8) * 255
+        chroma = crop.max(axis=2) - crop.min(axis=2)
+        dark = ((chroma < 70) & (lum < 210) & (lum > 15)).astype(np.uint8) * 255
         if int(dark.max()) == 0:
             return
+        # Break thin seam bridges so connected-component filter can drop ribs.
         dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
         n_labels, labels, stats, _ = cv2.connectedComponentsWithStats(dark, connectivity=8)
         keep = np.zeros_like(dark)
@@ -4196,15 +4066,16 @@ class WorksheetExporter:
             bw = int(stats[i, cv2.CC_STAT_WIDTH])
             bh = int(stats[i, cv2.CC_STAT_HEIGHT])
             area = int(stats[i, cv2.CC_STAT_AREA])
-            if area < 8 or area > 1200:
+            # Icons are compact squarish blobs; seams are long/thin.
+            if area < 12 or area > 900:
                 continue
             aspect = max(bw, bh) / max(1, min(bw, bh))
-            if aspect > 3.5:
+            if aspect > 3.2:
                 continue
             keep[labels == i] = 255
         if int(keep.max()) == 0:
             return
-        keep = cv2.dilate(keep, np.ones((3, 3), np.uint8), iterations=1)
+        keep = cv2.dilate(keep, np.ones((2, 2), np.uint8), iterations=1)
         crop[keep > 0] = (255, 255, 255)
         page.paste(PILImage.fromarray(crop), (x0, y0))
 
@@ -4222,7 +4093,12 @@ class WorksheetExporter:
         page: PILImage.Image,
         base: PILImage.Image,
     ) -> None:
-        """Paste the pristine Paula Top View schematic back onto the page."""
+        """Paste the pristine Paula Top View schematic back onto the page.
+
+        Fabric recolor is excluded from this region, but prior light-fabric
+        reinforce passes rewrote seams and made White diverge from Black.
+        Copying ``base`` keeps both colorways on the same official line art.
+        """
         x, y, w, h = _pts(UMBRELLA_TOPVIEW_REGION)
         x0, y0 = max(0, x), max(0, y)
         x1 = min(page.width, min(base.width, x + w))
@@ -4230,62 +4106,6 @@ class WorksheetExporter:
         if x1 - x0 < 16 or y1 - y0 < 16:
             return
         page.paste(base.crop((x0, y0, x1, y1)).convert(page.mode), (x0, y0))
-
-    def _ink_umbrella_topview_uniform(
-        self,
-        page: PILImage.Image,
-        base: PILImage.Image,
-    ) -> None:
-        """Redraw Top View seams as solid navy at even stroke weight.
-
-        Plate AA is pale and uneven on white page ground. Rebuild ink as:
-        thick fills (company-logo gore) kept, thin ribs/callouts closed and
-        thickened by 1px so every seam reads the same opaque navy.
-        """
-        import cv2
-        import numpy as np
-
-        x, y, w, h = _pts(UMBRELLA_TOPVIEW_REGION)
-        x0, y0 = max(0, x), max(0, y)
-        x1 = min(page.width, min(base.width, x + w))
-        y1 = min(page.height, min(base.height, y + h))
-        if x1 - x0 < 16 or y1 - y0 < 16:
-            return
-        src = np.array(base.crop((x0, y0, x1, y1)).convert("RGB"), dtype=np.float32)
-        dst = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"), dtype=np.float32)
-        lum = src.mean(axis=2)
-        chroma = src.max(axis=2) - src.min(axis=2)
-        midgrey = (lum > 168) & (lum < 215) & (chroma < 40)
-        strap_fill = np.zeros(lum.shape, dtype=bool)
-        for box in UMBRELLA_TOPVIEW_STRAP_WIPES:
-            bx, by, bw, bh = _pts(box)
-            sx0, sy0 = max(0, bx - x0), max(0, by - y0)
-            sx1 = min(strap_fill.shape[1], bx + bw - x0)
-            sy1 = min(strap_fill.shape[0], by + bh - y0)
-            if sx1 > sx0 and sy1 > sy0:
-                strap_fill[sy0:sy1, sx0:sx1] = midgrey[sy0:sy1, sx0:sx1]
-        paper = lum >= 246
-        ink = (~paper) & (~strap_fill) & ((lum < 232) | (chroma > 16))
-        if not ink.any():
-            return
-        ker = np.ones((3, 3), np.uint8)
-        mask = ink.astype(np.uint8) * 255
-        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, ker, iterations=1)
-        # Thick fills (logo gore) vs thin ribs/leaders.
-        thick = cv2.erode(mask, ker, iterations=2)
-        thick = cv2.dilate(thick, ker, iterations=2)
-        thin = cv2.bitwise_and(mask, cv2.bitwise_not(cv2.dilate(thick, ker, iterations=1)))
-        thin = cv2.dilate(thin, ker, iterations=1)  # uniform +1px rib weight
-        final = cv2.bitwise_or(thick, thin)
-        final[strap_fill] = 0
-        core = final > 0
-        soft = cv2.GaussianBlur(core.astype(np.float32), (3, 3), 0.45)
-        coverage = np.clip(np.maximum(soft, core.astype(np.float32)), 0.0, 1.0)
-        navy = np.array(NAVY, dtype=np.float32)
-        for c in range(3):
-            rebuilt = 255.0 * (1.0 - coverage) + navy[c] * coverage
-            dst[:, :, c] = np.where(coverage > 0.05, rebuilt, dst[:, :, c])
-        page.paste(PILImage.fromarray(np.clip(dst, 0, 255).astype(np.uint8)), (x0, y0))
 
     def _blank_photo_logo_zone(
 
@@ -4780,12 +4600,11 @@ class WorksheetExporter:
         y1: float,
         *,
         color: tuple[int, int, int, int] = NAVY + (255,),
-        stroke_pt: float = 2.0,
     ) -> None:
-        """Crisp hairline with small triangular heads (Paula v2 proportions)."""
+        """Crisp 2 pt hairline with small triangular heads (Paula v2 proportions)."""
         px0, py0 = _pt_xy(x0, y0)
         px1, py1 = _pt_xy(x1, y1)
-        stroke = max(2, int(round(float(stroke_pt) * SCALE)))
+        stroke = max(2, int(round(2.0 * SCALE)))
         head = max(6, int(round(8.0 * SCALE)))
         half = max(3, head // 2)
         draw.line([(px0, py0), (px1, py1)], fill=color, width=stroke)
