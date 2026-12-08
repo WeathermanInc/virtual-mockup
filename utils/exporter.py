@@ -784,6 +784,9 @@ class WorksheetExporter:
     ) -> list[tuple[str, bytes]]:
         previews: list[tuple[str, bytes]] = []
         family = self._job_family(job)
+        # Umbrella line-art dies when a wide proof is browser-shrunk to the
+        # Streamlit column — emit near display width, then re-stroke.
+        target_w = min(max_width, 640) if family == "umbrella" else max_width
         for _page_no, title, page in self.iter_job_pages(job, logo):
             try:
                 # PNG — JPEG mosquito on mid-tone fabrics (Blush) reads as white
@@ -792,10 +795,10 @@ class WorksheetExporter:
                 # Streamlit column widths).
                 rgb = page.convert("RGB")
                 full_size = rgb.size
-                if rgb.width > max_width:
-                    ratio = max_width / rgb.width
+                if rgb.width > target_w:
+                    ratio = target_w / rgb.width
                     rgb = rgb.resize(
-                        (max_width, max(1, int(rgb.height * ratio))),
+                        (target_w, max(1, int(rgb.height * ratio))),
                         PILImage.Resampling.BOX,
                     )
                 if family == "umbrella":
@@ -851,7 +854,7 @@ class WorksheetExporter:
         # Re-draw Panel Sample geometry at preview pixels (survives column width).
         out = PILImage.fromarray(arr)
         draw = ImageDraw.Draw(out)
-        stroke = 2  # proof pixels — Paula-thin, still readable at column width
+        stroke = 3  # proof pixels — survives a mild browser shrink from ~800px
         poly_px = [
             (int(round(px * SCALE * sx)), int(round(py * SCALE * sy)))
             for px, py in WALK_PANEL_POLY

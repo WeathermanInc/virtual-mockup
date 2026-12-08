@@ -44,7 +44,7 @@ LOGO_FIT_OPTIONS = [
 ]
 LOGO_FIT_LABELS = {key: label for key, label in LOGO_FIT_OPTIONS}
 
-STAMP_VERSION = 182
+STAMP_VERSION = 183
 # Widget key namespace — bump to force a blank ticket on existing Cloud sessions.
 FORM_KEY = "blank3"
 FAMILY_OPTIONS = ["Umbrella", "Backpack", "Hat", "Poncho", "Sun Shirt"]
