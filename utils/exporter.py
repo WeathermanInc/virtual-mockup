@@ -123,8 +123,9 @@ WALK_PANEL_POLY: list[tuple[float, float]] = [
 # Panel Sample grey plate is still cleared via WALK_PANEL_POLY.
 UMBRELLA_GEOMETRY_OVERRIDE: dict[str, dict[str, tuple[float, float, float, float]]] = {}
 
-# Page-1 Top View schematic (PDF pts) — protect from fabric recolor / restore ink.
-UMBRELLA_TOPVIEW_REGION: tuple[float, float, float, float] = (1160.0, 620.0, 860.0, 620.0)
+# Page-1 Top View schematic (PDF pts) — protect full octagon + WM callout from
+# fabric recolor / restore ink (octagon bottom is y≈1369, WM label ends y≈1479).
+UMBRELLA_TOPVIEW_REGION: tuple[float, float, float, float] = (1160.0, 620.0, 860.0, 900.0)
 # Closing-strap mid-grey plates only (do not include WM — that sits on south seams).
 UMBRELLA_TOPVIEW_STRAP_WIPES: tuple[tuple[float, float, float, float], ...] = (
     (1525.0, 785.0, 110.0, 30.0),
@@ -135,26 +136,18 @@ UMBRELLA_TOPVIEW_STRAP_HAIRLINES: tuple[tuple[float, float, float], ...] = (
     (1535.5, 799.5, 85.0),
     (1535.5, 883.5, 78.0),
 )
-# Tight cover over the twin New WM Canopy Logo icons (south panel).
-UMBRELLA_TOPVIEW_WM_ICON: tuple[float, float, float, float] = (1505.0, 1072.0, 90.0, 42.0)
-# Company Logo placement on the 3 o'clock panel (PDF pts: x, y, w, h).
-# Paula's charcoal stub tapers into a soft tip below this box — that reads as a
-# faded bottom. We paint a hard rectangle and wipe the tip back to paper.
-UMBRELLA_TOPVIEW_LOGO_BOX: tuple[float, float, float, float] = (
-    1786.0,
-    978.0,
-    48.0,
-    190.0,
+# Tight cover over the baked dark-grey Company Logo trapezoid inside the 3 o'clock
+# canopy segment on official/page-1.png (PDF pts: x, y, w, h). Separated from all
+# four black panel seams by a clean white gap.
+UMBRELLA_TOPVIEW_LOGO_GORE_BOUNDS: tuple[float, float, float, float] = (
+    1783.0,
+    952.0,
+    54.0,
+    243.0,
 )
-# Extra cover under the box that clears the plate's tapered AA tip.
-UMBRELLA_TOPVIEW_LOGO_TIP_WIPE: tuple[float, float, float, float] = (
-    1786.0,
-    1167.0,
-    50.0,
-    28.0,
-)
-# Plate charcoal for the Company Logo placeholder (matches Paula fill ~86–87).
-UMBRELLA_TOPVIEW_LOGO_GORE_RGB: tuple[int, int, int] = (87, 87, 87)
+# Navy callout dot + horizontal leader segment inside the 3 o'clock segment (PDF pts).
+UMBRELLA_TOPVIEW_LOGO_DOT: tuple[float, float, float] = (1825.5, 1072.25, 3.75)
+UMBRELLA_TOPVIEW_LOGO_LEADER_X1: float = 1842.0
 
 PAGE_TITLES: dict[int, str] = {
     1: "Walk",
@@ -3117,11 +3110,11 @@ class WorksheetExporter:
                         max_lum=125,
                     )
             elif fabric != black:
-                # Top View is navy line-art on paper — never shift it toward fabric
-                # (white recolor washed seams to ~lum 200 and the form disappeared).
+                # Page-1 Top View is line-art on paper — never shift it toward fabric
+                # (white recolor washed the lower octagon seams to near-white).
                 exclude = (
                     [UMBRELLA_TOPVIEW_REGION]
-                    if family == "umbrella"
+                    if family == "umbrella" and page_no == 1
                     else None
                 )
                 page = self._recolor_fabric(
@@ -3210,17 +3203,15 @@ class WorksheetExporter:
                 )
                 # Always clear the Walk Panel Sample grey artwork plate to fabric.
                 self._fill_umbrella_panel_poly(page, spec, fabric)
-                # Top View stays pristine plate ink (excluded from fabric recolor).
-                # Restore from ``base`` so light/dark fabrics share the same seams,
-                # then only clear strap fills / WM icons on light canopies.
-                self._restore_umbrella_topview_plate(page, base)
-                # Hard-fill Company Logo gore so plate AA does not read as a
-                # faded/clipped bottom edge (esp. on white page ground).
-                self._harden_umbrella_topview_logo_gore(page, base)
-                if self._is_light_fabric(fabric):
-                    self._clear_umbrella_topview_placeholders(page, spec, fabric)
-                    self._wipe_topview_dark_icons(page, UMBRELLA_TOPVIEW_WM_ICON)
-                    self._draw_topview_strap_hairlines(page)
+                if page_no == 1:
+                    # Restore pristine Paula Top View schematic (including lower
+                    # octagon seams), then on light fabrics clear the baked grey
+                    # strap fills and the baked grey Company Logo block.
+                    self._restore_umbrella_topview_plate(page, base)
+                    if self._is_light_fabric(fabric):
+                        self._clear_umbrella_topview_placeholders(page, spec, fabric)
+                        self._clear_umbrella_topview_logo_gore(page)
+                        self._draw_topview_strap_hairlines(page)
             skip_lifestyle_stamp = False
             if geometry_key:
                 overlaid = self._overlay_umbrella_product_geometry(
@@ -4128,55 +4119,49 @@ class WorksheetExporter:
             return
         page.paste(base.crop((x0, y0, x1, y1)).convert(page.mode), (x0, y0))
 
-    def _harden_umbrella_topview_logo_gore(
+    def _clear_umbrella_topview_logo_gore(
         self,
         page: PILImage.Image,
-        base: PILImage.Image,
     ) -> None:
-        """Redraw Company Logo placement as a hard charcoal rectangle.
+        """Remove the static dark-grey Company Logo trapezoid on light fabrics.
 
-        The Paula plate's charcoal stub continues past a square bottom into a
-        tapering AA tip; on white that reads as a faded/clipped logo box.
-        Paint an opaque rectangle, wipe the tip to paper, keep navy seams.
+        ``assets/templates/official/page-1.png`` bakes a dark charcoal (87,87,86)
+        placeholder inside the 3 o'clock canopy band, isolated from all four
+        black seams by a clean white gap. Wipe that connected component to page
+        white and redraw the crisp navy callout dot + leader line over white.
         """
         import cv2
         import numpy as np
 
-        bx, by, bw, bh = _pts(UMBRELLA_TOPVIEW_LOGO_BOX)
-        tx, ty, tw, th = _pts(UMBRELLA_TOPVIEW_LOGO_TIP_WIPE)
-        x0 = max(0, min(bx, tx) - 4)
-        y0 = max(0, min(by, ty) - 4)
-        x1 = min(page.width, max(bx + bw, tx + tw) + 4)
-        y1 = min(page.height, max(by + bh, ty + th) + 4)
+        x, y, w, h = _pts(UMBRELLA_TOPVIEW_LOGO_GORE_BOUNDS)
+        x0, y0 = max(0, x), max(0, y)
+        x1, y1 = min(page.width, x + w), min(page.height, y + h)
         if x1 - x0 < 8 or y1 - y0 < 8:
             return
         crop = np.array(page.crop((x0, y0, x1, y1)).convert("RGB"))
-        base_crop = np.array(base.crop((x0, y0, x1, y1)).convert("RGB"))
-        br = base_crop.astype(np.int16)
-        base_lum = br.mean(axis=2)
-        navyish = (
-            (br[:, :, 2] > br[:, :, 0] + 15)
-            & (br[:, :, 2] > br[:, :, 1] + 8)
-            & (base_lum < 180)
+        nonwhite = (crop.mean(axis=2) < 245).astype(np.uint8) * 255
+        n_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
+            nonwhite, connectivity=8
         )
-        # Wipe plate taper + AA under the box back to paper white first.
-        tip = np.zeros(crop.shape[:2], dtype=bool)
-        tip[ty - y0 : ty - y0 + th, tx - x0 : tx - x0 + tw] = True
-        # Also clear any leftover charcoal crumbs just below the hard bottom.
-        tip[by - y0 + bh : by - y0 + bh + int(8 * SCALE), bx - x0 : bx - x0 + bw] = True
-        wipe = tip & (~navyish)
-        crop[wipe] = (255, 255, 255)
-        # Opaque hard rectangle (no AA bottom).
-        fill = UMBRELLA_TOPVIEW_LOGO_GORE_RGB
-        cv2.rectangle(
-            crop,
-            (bx - x0, by - y0),
-            (bx - x0 + bw - 1, by - y0 + bh - 1),
-            fill,
-            thickness=-1,
-        )
-        crop[navyish] = base_crop[navyish]
+        if n_labels > 1:
+            areas = stats[1:, cv2.CC_STAT_AREA]
+            best = 1 + int(np.argmax(areas))
+            if int(stats[best, cv2.CC_STAT_AREA]) >= 2000:
+                crop[labels == best] = (255, 255, 255)
         page.paste(PILImage.fromarray(crop), (x0, y0))
+
+        # Redraw the navy callout dot + horizontal leader cleanly on white.
+        draw = ImageDraw.Draw(page)
+        cx_pt, cy_pt, r_pt = UMBRELLA_TOPVIEW_LOGO_DOT
+        cx, cy = _pt_xy(cx_pt, cy_pt)
+        rad = max(2, int(round(r_pt * SCALE)))
+        lx1, _ = _pt_xy(UMBRELLA_TOPVIEW_LOGO_LEADER_X1, cy_pt)
+        stroke = max(2, int(round(1.0 * SCALE)))
+        draw.line((cx, cy, lx1, cy), fill=NAVY + (255,), width=stroke)
+        draw.ellipse(
+            (cx - rad, cy - rad, cx + rad, cy + rad),
+            fill=NAVY + (255,),
+        )
 
     def _blank_photo_logo_zone(
 
