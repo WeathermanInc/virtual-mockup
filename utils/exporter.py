@@ -145,6 +145,16 @@ UMBRELLA_TOPVIEW_LOGO_GORE_BOUNDS: tuple[float, float, float, float] = (
     54.0,
     243.0,
 )
+# Symmetrical placement highlight inside the 3 o'clock canopy panel (PDF pts).
+# Matches the octagon's 22.5° gore angle with ~5 pt uniform margin to all seams.
+UMBRELLA_TOPVIEW_LOGO_HIGHLIGHT_POLY: tuple[tuple[float, float], ...] = (
+    (1786.5, 980.0),
+    (1833.5, 960.5),
+    (1833.5, 1185.5),
+    (1786.5, 1166.0),
+)
+# Subtle light-navy tint for the Company Logo placement zone on white/light canopies.
+UMBRELLA_TOPVIEW_LOGO_HIGHLIGHT_FILL: tuple[int, int, int] = (224, 228, 242)
 # Navy callout dot + horizontal leader segment inside the 3 o'clock segment (PDF pts).
 UMBRELLA_TOPVIEW_LOGO_DOT: tuple[float, float, float] = (1825.5, 1072.25, 3.75)
 UMBRELLA_TOPVIEW_LOGO_LEADER_X1: float = 1842.0
@@ -4123,12 +4133,13 @@ class WorksheetExporter:
         self,
         page: PILImage.Image,
     ) -> None:
-        """Remove the static dark-grey Company Logo trapezoid on light fabrics.
+        """Replace the static dark-grey Company Logo fill with a crisp highlight.
 
         ``assets/templates/official/page-1.png`` bakes a dark charcoal (87,87,86)
-        placeholder inside the 3 o'clock canopy band, isolated from all four
-        black seams by a clean white gap. Wipe that connected component to page
-        white and redraw the crisp navy callout dot + leader line over white.
+        trapezoid inside the 3 o'clock canopy band, isolated from all four black
+        seams by a clean white gap. On light fabrics, wipe that component to page
+        white, draw a uniform light-navy placement trapezoid with a crisp navy
+        border, and redraw the navy callout dot + leader line inside the zone.
         """
         import cv2
         import numpy as np
@@ -4148,9 +4159,33 @@ class WorksheetExporter:
             best = 1 + int(np.argmax(areas))
             if int(stats[best, cv2.CC_STAT_AREA]) >= 2000:
                 crop[labels == best] = (255, 255, 255)
+
+        # Draw symmetrical placement trapezoid with uniform subtle fill + navy border.
+        poly_local = np.array(
+            [
+                (_pt_xy(px, py)[0] - x0, _pt_xy(px, py)[1] - y0)
+                for px, py in UMBRELLA_TOPVIEW_LOGO_HIGHLIGHT_POLY
+            ],
+            dtype=np.int32,
+        )
+        cv2.fillPoly(
+            crop,
+            [poly_local],
+            UMBRELLA_TOPVIEW_LOGO_HIGHLIGHT_FILL,
+            lineType=cv2.LINE_AA,
+        )
+        border_w = max(2, int(round(1.6 * SCALE)))
+        cv2.polylines(
+            crop,
+            [poly_local],
+            isClosed=True,
+            color=NAVY,
+            thickness=border_w,
+            lineType=cv2.LINE_AA,
+        )
         page.paste(PILImage.fromarray(crop), (x0, y0))
 
-        # Redraw the navy callout dot + horizontal leader cleanly on white.
+        # Redraw the navy callout dot + horizontal leader cleanly inside the zone.
         draw = ImageDraw.Draw(page)
         cx_pt, cy_pt, r_pt = UMBRELLA_TOPVIEW_LOGO_DOT
         cx, cy = _pt_xy(cx_pt, cy_pt)
