@@ -118,9 +118,55 @@ WALK_PANEL_POLY: list[tuple[float, float]] = [
     (447.0, 2956.0),
 ]
 
-# Front/closed synthetics disabled: compact Travel overlays left wipe plates and
-# cymbal-like canopies on white. Walk-plate photos + inpaint clear Proper cleanly.
-# Panel Sample grey plate is still cleared via WALK_PANEL_POLY.
+# Authentic Weatherman studio umbrella assets (white shading base + pixel-exact
+# fabric-only mask derived from matching Shopify White/Black studio pairs).
+# Handle, shaft, finial tip, button, wrist loop, and reflective trim stay 100%
+# unmasked so they remain true photographic black/silver on every fabric color.
+UMBRELLA_STUDIO_DIR = ROOT / "assets" / "templates" / "umbrellas"
+UMBRELLA_FRONT_WIPE_BOX: tuple[float, float, float, float] = (100.0, 620.0, 980.0, 960.0)
+UMBRELLA_FRONT_DEST_BOX: tuple[float, float, float, float] = (160.0, 650.0, 840.0, 860.0)
+UMBRELLA_STUDIO_SPECS: dict[str, dict] = {
+    "travel": {
+        "asset": "travel",
+        # In 1200x1153 studio asset pixel coordinates
+        "canopy_center": (600.0, 198.0),
+        "canopy_px_per_cm": 9.7,
+        "canopy_max_box": (270.0, 110.0),
+        "sleeve_box": (405.0, 930.0, 240.0, 42.0),
+    },
+    "trek": {
+        "asset": "trek",
+        # In 1200x1165 studio asset pixel coordinates (below y=151 double-canopy vent)
+        "canopy_center": (600.0, 260.0),
+        "canopy_px_per_cm": 10.0,
+        "canopy_max_box": (300.0, 130.0),
+        "sleeve_box": (345.0, 1030.0, 350.0, 44.0),
+    },
+    "collapsible": {
+        "asset": "trek",
+        "canopy_center": (600.0, 260.0),
+        "canopy_px_per_cm": 10.0,
+        "canopy_max_box": (300.0, 130.0),
+        "sleeve_box": (345.0, 1030.0, 350.0, 44.0),
+    },
+    "walk": {
+        "asset": "walk",
+        # In 1200x1235 studio asset pixel coordinates (below y=195 double-canopy vent)
+        "canopy_center": (600.0, 322.0),
+        "canopy_px_per_cm": 9.2,
+        "canopy_max_box": (310.0, 155.0),
+        "sleeve_box": (510.0, 1108.0, 330.0, 42.0),
+    },
+    "kids": {
+        "asset": "walk",
+        "canopy_center": (600.0, 322.0),
+        "canopy_px_per_cm": 9.2,
+        "canopy_max_box": (310.0, 155.0),
+        "sleeve_box": (510.0, 1108.0, 330.0, 42.0),
+    },
+}
+
+# Legacy geometry override map kept empty for compatibility.
 UMBRELLA_GEOMETRY_OVERRIDE: dict[str, dict[str, tuple[float, float, float, float]]] = {}
 
 # Page-1 Top View schematic (PDF pts) — protect full octagon + WM callout from
@@ -357,20 +403,20 @@ PAGE_SPEC: dict[int, dict] = {
         "chip": (1300, 50, 618, 168),
         "clear_chip": True,
         "header_fields": {
-            "request_date": (1105, 45, 190, 36),
-            "last_update": (1105, 92, 190, 36),
-            "project_owner": (1105, 140, 190, 36),
-            "print_order": (1105, 187, 190, 36),
+            "request_date": (1105, 45, 440, 38),
+            "last_update": (1105, 92, 440, 38),
+            "project_owner": (1105, 140, 440, 38),
+            "print_order": (1105, 187, 460, 38),
         },
         # Baked Paula page-1 header is Walk / Automatic Umbrella / 11005.
-        # Stick-layout peers (Trek, Travel, …) share this plate — wipe & rewrite.
+        # Stick-layout peers (Trek, Travel, …) share this plate — wipe ONCE with
+        # header tint and rewrite in official Weatherman fonts (Lexend SemiBold + Barlow Regular).
         "product_identity": {
-            "title": (321.2, 33.8, 420.0, 83.5),
-            # Wide enough for "Double Canopy Umbrella" (Trek Style #: 12005).
-            "subtitle": (321.2, 116.0, 490.0, 57.5),
-            "style": (321.2, 165.4, 320.0, 57.5),
-            # Match baked Paula plate: Lexend title, Barlow body.
-            "title_font": "Lexend-Regular.ttf",
+            "wipe_box": (316.0, 26.0, 520.0, 204.0),
+            "title": (321.2, 33.8, 460.0, 83.5),
+            "subtitle": (321.2, 114.0, 500.0, 52.0),
+            "style": (321.2, 168.0, 420.0, 52.0),
+            "title_font": "Lexend-SemiBold.ttf",
             "subtitle_font": "Barlow-Regular.ttf",
             "style_font": "Barlow-Regular.ttf",
             "title_pt": 63.0,
@@ -378,59 +424,18 @@ PAGE_SPEC: dict[int, dict] = {
             "style_pt": 44.5,
         },
         # Baked Walk Panel Sample callouts (26.5 / 21.6 / 6 / 10 / 43.5).
-        # Stick peers rewrite these from catalog panel dims; geometry stays put.
+        # Page-1 umbrellas now draw the full vector Panel Sample dynamically.
         "panel_dim_callouts": {
-            "font_pt": 34.0,
+            "font_pt": 32.0,
             "font": "Barlow-Regular.ttf",
-            # Boxes padded past baked Walk AA (26.5 / 21.6 / 6 / 10 / 43.5).
-            # x, y, w, h in PDF pts; rotate 90 = vertical gutter labels.
-            "height": {"box": (328.0, 2515.0, 60.0, 132.0), "rotate": 90, "field": "height_cm"},
-            "top_width": {
-                # Panel trap apex (visible top) — not Paula max printable width.
-                "box": (998.0, 2075.0, 130.0, 58.0),
-                "rotate": 0,
-                "field": "top_cm",
-            },
-            "logo_height": {
-                "box": (1688.0, 2544.0, 60.0, 86.0),
-                "rotate": 90,
-                "field": "ideal_height_cm",
-                "fallback_field": "logo_height_cm",
-            },
-            "logo_offset": {
-                "box": (1688.0, 2764.0, 60.0, 100.0),
-                "rotate": 90,
-                "field": "printable_bottom_margin_cm",
-                "fallback_field": "logo_bottom_offset_cm",
-            },
-            "bottom_width": {
-                "box": (994.0, 3003.0, 140.0, 58.0),
-                "rotate": 0,
-                "field": "bottom_cm",
-            },
-            # Active stamped size + printable limits — left of Panel Sample so
-            # they never collide with the apex 24.2 cm / trap hairlines.
-            "stamped_size": {
-                "box": (59.0, 1940.0, 620.0, 30.0),
-                "rotate": 0,
-                "kind": "stamped",
-                "font_pt": 22.0,
-                "anchor": "lm",
-            },
-            "printable_limits": {
-                "box": (59.0, 1972.0, 680.0, 30.0),
-                "rotate": 0,
-                "kind": "printable",
-                "font_pt": 22.0,
-                "anchor": "lm",
-            },
         },
         "colors": {
-            "logo_swatch": (59, 1877, 100, 44),
-            "logo_label": (164, 1873, 270, 45),
-            "fabric_swatch": (629, 1877, 86, 44),
-            "fabric_label": (733, 1873, 340, 45),
-            "font_pt": 18,
+            "logo_swatch": (59, 1872, 100, 48),
+            "logo_label": (160, 1866, 448, 60),
+            "fabric_swatch": (629, 1872, 100, 48),
+            "fabric_label": (730, 1866, 650, 60),
+            "font": "Barlow-Regular.ttf",
+            "font_pt": 28,
         },
     },
     2: {
@@ -440,7 +445,21 @@ PAGE_SPEC: dict[int, dict] = {
             # Closed / horizontal sleeve wordmark — heal pale ink after recolor.
             {"box": (1248, 3198, 210, 44), "cover": (1190, 3175, 275, 80), "erase": "sleeve"},
         ],
+        # Protect Golf Top View schematic, finial tip, shaft, open handle, and closed sleeve handle/tip.
+        "recolor_exclude_regions": [
+            (790.0, 480.0, 1180.0, 1400.0),
+            (1045.0, 1980.0, 48.0, 78.0),
+            (1020.0, 2498.0, 92.0, 585.0),
+            (405.0, 3180.0, 52.0, 95.0),
+            (1515.0, 3180.0, 175.0, 100.0),
+        ],
         "chip": (1300, 50, 618, 168),
+        "header_fields": {
+            "request_date": (1105, 45, 440, 38),
+            "last_update": (1105, 92, 440, 38),
+            "project_owner": (1105, 140, 440, 38),
+            "print_order": (1105, 187, 460, 38),
+        },
     },
     3: {
         "size_pts": (2125.98, 3543.84),
@@ -455,6 +474,12 @@ PAGE_SPEC: dict[int, dict] = {
             },
         ],
         "chip": (1300, 50, 618, 168),
+        "header_fields": {
+            "request_date": (1105, 45, 440, 38),
+            "last_update": (1105, 92, 440, 38),
+            "project_owner": (1105, 140, 440, 38),
+            "print_order": (1105, 187, 460, 38),
+        },
         "panel_dim_callouts": {
             "font_pt": 24.0,
             "font": "Barlow-Regular.ttf",
@@ -474,10 +499,11 @@ PAGE_SPEC: dict[int, dict] = {
         },
         "colors": {
             "logo_swatch": (118, 667, 80, 36),
-            "logo_label": (202, 663, 250, 38),
+            "logo_label": (206, 663, 280, 42),
             "fabric_swatch": (118, 506, 72, 35),
-            "fabric_label": (202, 502, 280, 38),
-            "font_pt": 14,
+            "fabric_label": (206, 502, 320, 42),
+            "font": "Barlow-Regular.ttf",
+            "font_pt": 20,
         },
     },
     4: {
@@ -486,13 +512,25 @@ PAGE_SPEC: dict[int, dict] = {
             {"box": (610, 2440, 130, 360), "rotate": 90, "erase": "ink"},
             {"box": (1336, 2440, 130, 360), "rotate": 90, "erase": "ink"},
         ],
+        # Protect Golf Left/Right View black handles and dimension callout arrows from fabric recolor.
+        "recolor_exclude_regions": [
+            (200.0, 3015.0, 620.0, 470.0),
+            (450.0, 2250.0, 120.0, 820.0),
+        ],
         "chip": (1300, 50, 618, 168),
+        "header_fields": {
+            "request_date": (1105, 45, 440, 38),
+            "last_update": (1105, 92, 440, 38),
+            "project_owner": (1105, 140, 440, 38),
+            "print_order": (1105, 187, 460, 38),
+        },
         "colors": {
             "logo_swatch": (1738, 860, 80, 36),
-            "logo_label": (1823, 855, 220, 38),
+            "logo_label": (1826, 855, 250, 42),
             "fabric_swatch": (1739, 699, 71, 34),
-            "fabric_label": (1823, 694, 220, 38),
-            "font_pt": 14,
+            "fabric_label": (1826, 694, 250, 42),
+            "font": "Barlow-Regular.ttf",
+            "font_pt": 20,
         },
     },
 }
@@ -709,13 +747,14 @@ class WorksheetExporter:
                 (i + 1, self._sun_shirt_page_title(key))
                 for i, key in enumerate(keys)
             ]
-        seen: set[int] = set()
+        seen: set[tuple[str, int]] = set()
         plan = []
         for key in job.product_keys:
             for page_no in STYLE_PAGES.get(key, []):
-                if page_no in seen:
+                dedup_key = (key, page_no) if (family == "umbrella" and page_no == 1) else ("", page_no)
+                if dedup_key in seen:
                     continue
-                seen.add(page_no)
+                seen.add(dedup_key)
                 title = (
                     self._umbrella_page_title(key, page_no)
                     if family == "umbrella"
@@ -740,19 +779,20 @@ class WorksheetExporter:
                 logo, job.resolved_knockout(), fill_rgb=fill, hard_edge=True
             )
         family = self._job_family(job)
-        seen: set[int] = set()
+        seen: set[tuple[str, int]] = set()
         for key in job.product_keys:
             for page_no in STYLE_PAGES.get(key, []):
-                if page_no in seen:
+                dedup_key = (key, page_no) if (family == "umbrella" and page_no == 1) else ("", page_no)
+                if dedup_key in seen:
                     continue
-                seen.add(page_no)
+                seen.add(dedup_key)
                 title = (
                     self._umbrella_page_title(key, page_no)
                     if family == "umbrella"
                     else self._page_title(family, page_no)
                 )
                 yield page_no, title, self._compose_page(
-                    page_no, job, mark, family=family
+                    page_no, job, mark, family=family, product_key=key
                 )
 
     def preview_jpegs(
@@ -2387,8 +2427,8 @@ class WorksheetExporter:
         }
         for key, box in fields.items():
             text = str(values.get(key) or "—")
-            # Redact any baked Paula value text, then write sidebar ticket fields.
-            self._pdf_redact_fill(page, box, (255, 255, 255))
+            # Redact any baked Paula value text seamlessly into header ground.
+            self._pdf_redact_fill(page, box, HEADER_BG)
             x, y, _w, h = box
             # insert_text baseline ~0.75em from top of line box
             page.insert_text(
@@ -3010,11 +3050,37 @@ class WorksheetExporter:
         mark: PILImage.Image | None,
         *,
         family: str = "umbrella",
+        product_key: str | None = None,
     ) -> PILImage.Image:
         page = self._template(page_no, family)
         base = page.copy()
         try:
             spec = self._page_spec(family, page_no)
+            if family == "umbrella" and page_no == 1:
+                active_key = (
+                    product_key
+                    if product_key and style_family(product_key) == "umbrella"
+                    else self._umbrella_product_key_for_page(job, page_no)
+                ) or "walk"
+                fabric = job.fabric_rgb
+                # Top View schematic stays pristine from the official plate; on
+                # white/light fabrics, clear baked grey strap plates & highlight
+                # the 3 o'clock Company Logo zone cleanly in light navy.
+                self._restore_umbrella_topview_plate(page, base)
+                if self._is_light_fabric(fabric):
+                    self._clear_umbrella_topview_placeholders(page, spec, fabric)
+                    self._clear_umbrella_topview_logo_gore(page)
+                    self._draw_topview_strap_hairlines(page)
+                # Authentic per-model studio Front View + Sleeve (permanent black
+                # handle/shaft/button/wrist loop & crisp reflective trim).
+                self._render_umbrella_front_studio(page, active_key, job, mark)
+                # Vector Panel Sample matching Paula's official per-model specs:
+                # true panel proportions, reflective trim, elastic straps, 1:1
+                # physical cm-scaled logo, and dynamically aligned factory arrows.
+                self._render_umbrella_panel_sample(page, active_key, job, mark)
+                self._stamp_colors(page, spec, job)
+                self._stamp_header(page, spec, job, product_key=active_key)
+                return page
             if family == "backpack":
                 # Dynamic front photo + line-art slots for placement × colorway.
                 spec = {**spec, "logos": [dict(s) for s in spec["logos"]]}
@@ -3120,20 +3186,17 @@ class WorksheetExporter:
                         max_lum=125,
                     )
             elif fabric != black:
-                # Page-1 Top View is line-art on paper — never shift it toward fabric
-                # (white recolor washed the lower octagon seams to near-white).
-                exclude = (
-                    [UMBRELLA_TOPVIEW_REGION]
-                    if family == "umbrella" and page_no == 1
-                    else None
-                )
+                # Page-1 Top View and Golf handles/shafts never shift toward fabric.
+                exclude = list(spec.get("recolor_exclude_regions") or [])
+                if family == "umbrella" and page_no == 1:
+                    exclude.append(UMBRELLA_TOPVIEW_REGION)
                 page = self._recolor_fabric(
                     page,
                     fabric,
                     regions=spec.get("recolor_regions"),
                     polygons=spec.get("recolor_polys"),
                     max_lum=float(spec.get("recolor_max_lum") or 95),
-                    exclude_regions=exclude,
+                    exclude_regions=exclude or None,
                 )
             # Artwork preview: high-contrast canvas from logo print color (all families).
             for slot in spec["logos"]:
@@ -4363,8 +4426,8 @@ class WorksheetExporter:
         draw = ImageDraw.Draw(page)
         fabric = job.fabric_rgb
         logo_rgb = logo_color_rgb(job.logo_color_name)
-        outline = (35, 35, 35, 255)
-        stroke = max(1, int(round(SCALE)))
+        outline = (150, 152, 158, 255)
+        stroke = max(2, int(round(1.4 * SCALE)))
 
         sx, sy, sw, sh = _pts(colors["fabric_swatch"])
         draw.rectangle((sx, sy, sx + sw, sy + sh), fill=fabric + (255,))
@@ -4377,11 +4440,15 @@ class WorksheetExporter:
             draw.rectangle((lx, ly, lx + lw, ly + lh), outline=outline, width=stroke)
 
         bold = bool(colors.get("font_bold", False))
-        font = _font(bold, int(colors.get("font_pt", 14) * SCALE))
-        # Backpack Paula sheets: single-line fabric + short logo label at large type.
-        if bool(colors.get("font_bold")) or int(colors.get("font_pt", 14)) >= 28:
+        font_pt = int(colors.get("font_pt", 14))
+        font_name = str(colors.get("font") or "").strip()
+        if font_name:
+            font = _named_font(font_name, int(font_pt * SCALE))
+        else:
+            font = _font(bold, int(font_pt * SCALE))
+        if bool(colors.get("font_bold")) or font_pt >= 24:
             self._stamp_label(draw, colors["fabric_label"], [fabric_sheet_label(job.fabric_name)], font)
-            self._stamp_label(draw, colors["logo_label"], [logo_sheet_label(job.logo_color_name)], font)
+            self._stamp_label(draw, colors["logo_label"], [job.logo_color_name], font)
         else:
             self._stamp_label(draw, colors["fabric_label"], fabric_sheet_lines(job.fabric_name), font)
             self._stamp_label(draw, colors["logo_label"], [job.logo_color_name], font)
@@ -4398,56 +4465,56 @@ class WorksheetExporter:
         lines = [ln for ln in lines if ln]
         if not lines:
             return
+        fill = NAVY + (255,)
+        pad_x = int(10 * SCALE)
+        if len(lines) == 1:
+            draw.text((x + pad_x, y + h * 0.5), lines[0], font=font, fill=fill, anchor="lm")
+            return
         gap = max(2, int(2 * SCALE))
         sizes = [draw.textbbox((0, 0), ln, font=font) for ln in lines]
         heights = [b[3] - b[1] for b in sizes]
         total = sum(heights) + gap * (len(lines) - 1)
         cy = y + max(0, (h - total) // 2)
-        fill = NAVY + (255,)
         for ln, bh in zip(lines, heights):
             draw.text((x, cy), ln, font=font, fill=fill)
             cy += bh + gap
 
-    def _stamp_header(self, page: PILImage.Image, spec: dict, job: JobSpec) -> None:
+    @staticmethod
+    def _sample_header_bg(page: PILImage.Image) -> tuple[int, int, int]:
+        """Sample the exact off-white header strip RGB from the template page."""
+        px = min(page.width - 1, int(round(850 * SCALE)))
+        py = min(page.height - 1, int(round(24 * SCALE)))
+        r, g, b = page.convert("RGB").getpixel((px, py))
+        if r > 220 and g > 220 and b > 220 and max(r, g, b) - min(r, g, b) < 16:
+            return (int(r), int(g), int(b))
+        return HEADER_BG
+
+    def _stamp_header(
+        self,
+        page: PILImage.Image,
+        spec: dict,
+        job: JobSpec,
+        *,
+        product_key: str | None = None,
+    ) -> None:
         draw = ImageDraw.Draw(page)
-        fields = spec.get("header_fields") or {}
-        if fields:
-            font_meta = _font(False, int(30 * SCALE))
-            values = {
-                "request_date": job.request_date or "—",
-                "last_update": job.last_update or "—",
-                "project_owner": job.project_owner or "—",
-                "print_order": job.print_order or "—",
-            }
-            for key, box in fields.items():
-                text = str(values.get(key) or "—")
-                if text in {"", "—"} and key == "print_order":
-                    text = "—"
-                x, y, w, h = _pts(box)
-                # Pad wipe so baked AA fringe / ghost glyphs cannot bleed through.
-                draw.rectangle(
-                    (x - int(3 * SCALE), y - int(2 * SCALE), x + w + int(6 * SCALE), y + h + int(2 * SCALE)),
-                    fill=(255, 255, 255, 255),
-                )
-                # Uniform vertical padding — center on field midline.
-                draw.text((x + int(4 * SCALE), y + h * 0.5), text, font=font_meta, fill=NAVY + (255,), anchor="lm")
+        header_bg = self._sample_header_bg(page)
 
-        self._stamp_product_identity(page, spec, job)
-
+        # Clear the baked navy chip FIRST so widened metadata values (e.g.
+        # "Shopify custom order") are never truncated by the chip wipe.
         chip_box = spec.get("chip")
         if chip_box:
             cx, cy, cw, ch = _pts(chip_box)
-            # Always clear Paula/sample navy chip into header ground (no client overlay).
             draw.rectangle(
                 (cx - 2, cy - 2, cx + cw + 2, cy + ch + 2),
-                fill=HEADER_BG + (255,),
+                fill=header_bg + (255,),
             )
             number = spec.get("worksheet_number")
             num_box = spec.get("worksheet_number_box")
             if number and num_box:
                 nx, ny, nw, nh = _pts(num_box)
-                draw.rectangle((nx, ny, nx + nw, ny + nh), fill=HEADER_BG + (255,))
-                num_font = _font(False, int(float(spec.get("worksheet_number_pt") or 93) * SCALE))
+                draw.rectangle((nx, ny, nx + nw, ny + nh), fill=header_bg + (255,))
+                num_font = _named_font("Barlow-Regular.ttf", int(float(spec.get("worksheet_number_pt") or 93) * SCALE))
                 draw.text(
                     (nx + int(4 * SCALE), ny + nh * 0.82),
                     str(number),
@@ -4456,21 +4523,56 @@ class WorksheetExporter:
                     anchor="ls",
                 )
 
+        fields = spec.get("header_fields") or {}
+        if fields:
+            font_meta = _named_font("Barlow-Regular.ttf", int(33 * SCALE))
+            values = {
+                "request_date": job.request_date or "—",
+                "last_update": job.last_update or "—",
+                "project_owner": job.project_owner or "—",
+                "print_order": job.print_order or "—",
+            }
+            # Wipe all field boxes cleanly with header_bg first, then render text
+            # so neighboring rows never clip descenders.
+            for key, box in fields.items():
+                x, y, w, h = _pts(box)
+                draw.rectangle(
+                    (x - int(3 * SCALE), y - int(2 * SCALE), x + w + int(6 * SCALE), y + h + int(2 * SCALE)),
+                    fill=header_bg + (255,),
+                )
+            for key, box in fields.items():
+                text = str(values.get(key) or "—")
+                if text in {"", "—"} and key == "print_order":
+                    text = "—"
+                x, y, w, h = _pts(box)
+                draw.text((x + int(4 * SCALE), y + h * 0.5), text, font=font_meta, fill=NAVY + (255,), anchor="lm")
+
+        self._stamp_product_identity(
+            page, spec, job, header_bg=header_bg, product_key=product_key
+        )
+
     def _stamp_product_identity(
-        self, page: PILImage.Image, spec: dict, job: JobSpec
+        self,
+        page: PILImage.Image,
+        spec: dict,
+        job: JobSpec,
+        *,
+        header_bg: tuple[int, int, int] | None = None,
+        product_key: str | None = None,
     ) -> None:
         """Rewrite baked Walk title / subtitle / style # for the selected stick style."""
         boxes = spec.get("product_identity")
         if not boxes:
             return
-        product_key = next(
-            (
-                key
-                for key in job.product_keys
-                if 1 in STYLE_PAGES.get(key, []) and style_family(key) == "umbrella"
-            ),
-            None,
-        )
+        if not product_key:
+            product_key = next(
+                (
+                    key
+                    for key in job.product_keys
+                    if 1 in STYLE_PAGES.get(key, []) and style_family(key) == "umbrella"
+                ),
+                None,
+            )
         if not product_key:
             return
         pspec = product_specs().get(product_key) or {}
@@ -4479,13 +4581,19 @@ class WorksheetExporter:
         style_no = str(pspec.get("style_number") or "").strip()
         style_line = f"Style #: {style_no}" if style_no else "Style #:"
 
+        bg = header_bg or self._sample_header_bg(page)
         draw = ImageDraw.Draw(page)
+        wipe_box = boxes.get("wipe_box")
+        if wipe_box:
+            wx, wy, ww, wh = _pts(wipe_box)
+            draw.rectangle((wx, wy, wx + ww, wy + wh), fill=bg + (255,))
+
         entries = (
             (
                 "title",
                 title,
                 float(boxes.get("title_pt") or 63.0),
-                str(boxes.get("title_font") or "Lexend-Regular.ttf"),
+                str(boxes.get("title_font") or "Lexend-SemiBold.ttf"),
             ),
             (
                 "subtitle",
@@ -4500,21 +4608,28 @@ class WorksheetExporter:
                 str(boxes.get("style_font") or "Barlow-Regular.ttf"),
             ),
         )
+        # If no unified wipe_box was configured, wipe all boxes first so later rows
+        # never slice descenders (e.g. 'y' in "Double Canopy Umbrella").
+        if not wipe_box:
+            for field, text, _pt, _fn in entries:
+                box = boxes.get(field)
+                if not box or not text:
+                    continue
+                x, y, w, h = _pts(box)
+                draw.rectangle(
+                    (
+                        x - int(4 * SCALE),
+                        y - int(2 * SCALE),
+                        x + w + int(8 * SCALE),
+                        y + h + int(3 * SCALE),
+                    ),
+                    fill=bg + (255,),
+                )
         for field, text, pt, font_name in entries:
             box = boxes.get(field)
             if not box or not text:
                 continue
             x, y, w, h = _pts(box)
-            # Slight pad clears Lexend AA fringe from the Walk plate.
-            draw.rectangle(
-                (
-                    x - int(4 * SCALE),
-                    y - int(2 * SCALE),
-                    x + w + int(8 * SCALE),
-                    y + h + int(3 * SCALE),
-                ),
-                fill=(255, 255, 255, 255),
-            )
             font = _named_font(font_name, int(pt * SCALE))
             draw.text(
                 (x, y + h * 0.82),
@@ -4523,6 +4638,450 @@ class WorksheetExporter:
                 fill=NAVY + (255,),
                 anchor="ls",
             )
+
+    @staticmethod
+    def _fit_logo_exact(
+        logo: PILImage.Image,
+        max_w: int,
+        max_h: int,
+        *,
+        crisp_threshold: int = 128,
+    ) -> PILImage.Image:
+        """Uniformly scale logo (both up and down) to fit ``(max_w, max_h)``
+        while preserving exact aspect ratio — never distorts, never caps small
+        uploads below their true physical cm size."""
+        import numpy as np
+
+        img = logo.convert("RGBA")
+        if img.width < 1 or img.height < 1:
+            return img
+        mw = max(1, int(max_w))
+        mh = max(1, int(max_h))
+        scale = min(mw / img.width, mh / img.height)
+        nw = max(1, int(round(img.width * scale)))
+        nh = max(1, int(round(img.height * scale)))
+        if nh > mh:
+            nh = mh
+            nw = max(1, int(round(nh * img.width / img.height)))
+        if nw > mw:
+            nw = mw
+            nh = max(1, int(round(nw * img.height / img.width)))
+        out = img.resize((nw, nh), PILImage.Resampling.LANCZOS)
+        if crisp_threshold > 0:
+            arr = np.array(out)
+            alpha = arr[:, :, 3]
+            arr[:, :, 3] = np.where(alpha >= int(crisp_threshold), 255, 0).astype(np.uint8)
+            out = PILImage.fromarray(arr, "RGBA")
+        return out
+
+    def _load_umbrella_studio(self, asset_name: str) -> tuple[PILImage.Image, PILImage.Image] | None:
+        cache = getattr(self, "_studio_cache", None)
+        if cache is None:
+            cache = {}
+            self._studio_cache = cache
+        if asset_name not in cache:
+            base_path = UMBRELLA_STUDIO_DIR / f"{asset_name}_base.png"
+            mask_path = UMBRELLA_STUDIO_DIR / f"{asset_name}_mask.png"
+            if not base_path.exists() or not mask_path.exists():
+                return None
+            cache[asset_name] = (
+                PILImage.open(base_path).convert("RGB"),
+                PILImage.open(mask_path).convert("L"),
+            )
+        return cache[asset_name]
+
+    def _render_umbrella_front_studio(
+        self,
+        page: PILImage.Image,
+        product_key: str,
+        job: JobSpec,
+        mark: PILImage.Image | None,
+    ) -> None:
+        """Render authentic per-model studio Front View + Sleeve onto Page 1.
+
+        Uses the matching Shopify White/Black studio asset pair so the handle,
+        shaft, finial tip, button, wrist loop, and reflective trim ALWAYS stay
+        true photographic black/silver regardless of fabric color.
+        """
+        import numpy as np
+
+        cfg = UMBRELLA_STUDIO_SPECS.get(product_key) or UMBRELLA_STUDIO_SPECS["walk"]
+        loaded = self._load_umbrella_studio(str(cfg["asset"]))
+        if loaded is None:
+            return
+        base_img, mask_img = loaded
+        b_arr = np.array(base_img, dtype=np.float32)
+        m_arr = (np.array(mask_img, dtype=np.float32) / 255.0)[..., None]
+
+        fabric = job.fabric_rgb
+        lum = 0.2126 * b_arr[:, :, 0] + 0.7152 * b_arr[:, :, 1] + 0.0722 * b_arr[:, :, 2]
+        fab_lums = lum[m_arr[:, :, 0] > 0.8]
+        p95 = float(np.percentile(fab_lums, 95)) if fab_lums.size else 245.0
+        mean_sh = float(np.median(fab_lums) / max(p95, 1.0)) if fab_lums.size else 0.94
+        shading = np.clip(lum / max(p95, 1.0), 0.0, 1.08)[..., None]
+
+        target = np.array(fabric, dtype=np.float32).reshape(1, 1, 3)
+        if min(fabric) > 225:
+            # White canopy: keep pristine white studio lighting directly.
+            recolored = b_arr
+        elif max(fabric) < 90:
+            # Dark fabrics (Black / Charcoal / Deep Navy): preserve crease & vent
+            # contrast so double-canopy vents and rib lines stay razor-sharp.
+            recolored = target * (0.45 + 0.65 * shading) + np.clip(
+                (shading - mean_sh) * 90.0, -20.0, 35.0
+            )
+        else:
+            recolored = target * (0.12 + 0.90 * shading)
+
+        comp = np.clip(
+            b_arr * (1.0 - m_arr) + np.clip(recolored, 0.0, 255.0) * m_arr,
+            0.0,
+            255.0,
+        ).astype(np.uint8)
+        studio = PILImage.fromarray(comp, "RGB").convert("RGBA")
+
+        if mark is not None and mark.width > 0 and mark.height > 0:
+            art = _strip_mark_backdrop(_trim_mark(mark.convert("RGBA")))
+            if art.width > 0 and art.height > 0 and art.getchannel("A").getextrema()[1] > 0:
+                # Auto contrast safeguard only if ink and fabric collide in luminance.
+                arr_art = np.array(art)
+                a_mask = arr_art[:, :, 3] > 60
+                outline = None
+                if a_mask.any():
+                    ink_rgb = arr_art[a_mask, :3].mean(axis=0)
+                    ink_lum = 0.2126 * float(ink_rgb[0]) + 0.7152 * float(ink_rgb[1]) + 0.0722 * float(ink_rgb[2])
+                    bg_lum = 0.2126 * fabric[0] + 0.7152 * fabric[1] + 0.0722 * fabric[2]
+                    if abs(ink_lum - bg_lum) < 42.0:
+                        outline = (255, 255, 255) if ink_lum < 128.0 else (120, 120, 120)
+
+                printable = umbrella_panel_printable(product_key)
+                stamp_w_cm, stamp_h_cm, _ = resolve_umbrella_logo_fit(
+                    float(art.width),
+                    float(art.height),
+                    max_width_cm=printable["max_width_cm"],
+                    zone_height_cm=printable["zone_height_cm"],
+                    ideal_height_cm=printable["ideal_height_cm"],
+                    mode=str(getattr(job, "logo_fit_mode", None) or "auto"),
+                )
+                px_per_cm = float(cfg["canopy_px_per_cm"])
+                max_cw, max_ch = cfg["canopy_max_box"]
+                cw = min(max_cw, max(16.0, stamp_w_cm * px_per_cm))
+                ch = min(max_ch, max(16.0, stamp_h_cm * px_per_cm))
+                canopy_art = self._fit_logo_exact(
+                    art, int(round(cw)), int(round(ch)), crisp_threshold=128
+                )
+                if outline:
+                    canopy_art = _outline_mark(canopy_art, outline, 2, fill=True)
+                ccx, ccy = cfg["canopy_center"]
+                studio.alpha_composite(
+                    canopy_art,
+                    (
+                        int(round(ccx - canopy_art.width / 2.0)),
+                        int(round(ccy - canopy_art.height / 2.0)),
+                    ),
+                )
+
+                # Closed sleeve logo — cleanly inside fabric body, away from seam & trim.
+                sx, sy, sw, sh = cfg["sleeve_box"]
+                sleeve_art = self._fit_logo_exact(
+                    art,
+                    max(12, int(round(sw * 0.88))),
+                    max(10, int(round(sh * 0.86))),
+                    crisp_threshold=128,
+                )
+                if outline:
+                    sleeve_art = _outline_mark(sleeve_art, outline, 1, fill=True)
+                studio.alpha_composite(
+                    sleeve_art,
+                    (
+                        int(round(sx + (sw - sleeve_art.width) / 2.0)),
+                        int(round(sy + (sh - sleeve_art.height) / 2.0)),
+                    ),
+                )
+
+        # Wipe baked Walk Front View + Sleeve cleanly to pure white.
+        self._fill_cover(page, UMBRELLA_FRONT_WIPE_BOX, (255, 255, 255))
+        dx, dy, dw, dh = _pts(UMBRELLA_FRONT_DEST_BOX)
+        fit_ratio = min(dw / studio.width, dh / studio.height)
+        nw = max(1, int(round(studio.width * fit_ratio)))
+        nh = max(1, int(round(studio.height * fit_ratio)))
+        placed = studio.resize((nw, nh), PILImage.Resampling.LANCZOS)
+        px = dx + (dw - nw) // 2
+        py = dy + (dh - nh) // 2
+        page.paste(placed, (px, py), placed)
+
+    def _render_umbrella_panel_sample(
+        self,
+        page: PILImage.Image,
+        product_key: str,
+        job: JobSpec,
+        mark: PILImage.Image | None,
+    ) -> None:
+        """Draw Paula's official per-style vector Panel Sample with 1:1 logo scale
+        and dynamically aligned factory dimension arrows (Barlow Regular)."""
+        import numpy as np
+
+        pspec = product_specs().get(product_key) or {}
+        panel = dict(pspec.get("panel") or {})
+        if not panel:
+            return
+        printable = umbrella_panel_printable(product_key)
+
+        height_cm = float(panel.get("height_cm") or 20.5)
+        bottom_cm = float(panel.get("bottom_cm") or 42.0)
+        top_cm = float(panel.get("top_cm") or (bottom_cm * 0.66))
+        ideal_h_cm = float(panel.get("ideal_height_cm") or printable["ideal_height_cm"] or 10.0)
+        ideal_bot_cm = float(
+            panel.get("ideal_bottom_margin_cm")
+            or panel.get("logo_bottom_offset_cm")
+            or printable["bottom_margin_cm"]
+            or 4.5
+        )
+        min_bot_cm = float(panel.get("printable_bottom_margin_cm") or ideal_bot_cm)
+        has_straps = bool(panel.get("has_elastic_straps", bool(pspec.get("double_canopy"))))
+        has_trim = bool(panel.get("has_reflective_trim", True))
+
+        # Clear entire baked Walk Panel Sample + old static callouts to pure white.
+        self._fill_cover(page, (120.0, 2005.0, 1940.0, 1130.0), (255, 255, 255))
+
+        # True physical aspect ratio fitted cleanly into the Panel Sample zone.
+        max_w_pt = 1220.0
+        max_h_pt = 720.0
+        pt_per_cm = min(max_w_pt / max(bottom_cm, 1.0), max_h_pt / max(height_cm, 1.0))
+
+        cx = 1063.0
+        y_bot = 2960.0
+        y_top = y_bot - height_cm * pt_per_cm
+        bot_half = (bottom_cm * pt_per_cm) / 2.0
+        top_half = (top_cm * pt_per_cm) / 2.0
+
+        tl = (cx - top_half, y_top)
+        tr = (cx + top_half, y_top)
+        br = (cx + bot_half, y_bot)
+        bl = (cx - bot_half, y_bot)
+
+        draw = ImageDraw.Draw(page)
+        fabric = job.fabric_rgb
+
+        # 1. Main fabric trapezoid body.
+        trap_pts = [_pt_xy(*tl), _pt_xy(*tr), _pt_xy(*br), _pt_xy(*bl)]
+        draw.polygon(trap_pts, fill=fabric + (255,))
+        if min(fabric) > 205:
+            # Crisp neutral perimeter so white/light panels read clearly on white paper.
+            border_col = (182, 185, 190, 255)
+            draw.line(trap_pts + [trap_pts[0]], fill=border_col, width=max(2, int(round(1.5 * SCALE))))
+
+        # Helper: x along left/right sloped panel edge at any y in [y_top, y_bot].
+        def edge_x(y_pt: float) -> tuple[float, float]:
+            t = (y_pt - y_top) / max(y_bot - y_top, 1e-6)
+            lx = tl[0] + (bl[0] - tl[0]) * t
+            rx = tr[0] + (br[0] - tr[0]) * t
+            return lx, rx
+
+        # 2. Reflective silver bottom hem trim (Paula factory detail).
+        if has_trim:
+            trim_h_pt = 0.95 * pt_per_cm
+            ty = y_bot - trim_h_pt
+            tlx, trx = edge_x(ty)
+            trim_poly = [_pt_xy(tlx, ty), _pt_xy(trx, ty), _pt_xy(*br), _pt_xy(*bl)]
+            draw.polygon(trim_poly, fill=(198, 200, 204, 255))
+            draw.line([_pt_xy(tlx, ty), _pt_xy(trx, ty)], fill=(150, 153, 159, 255), width=max(2, int(round(1.2 * SCALE))))
+
+        # 3. Sloped side elastic straps (double canopy) or crisp side seam strips (single canopy).
+        strap_w_pt = (1.35 if has_straps else 0.40) * pt_per_cm
+        strap_fill = (112, 114, 118, 255) if has_straps else (130, 132, 136, 255)
+        left_strap = [
+            _pt_xy(tl[0], y_top),
+            _pt_xy(tl[0] + strap_w_pt, y_top),
+            _pt_xy(bl[0] + strap_w_pt, y_bot),
+            _pt_xy(bl[0], y_bot),
+        ]
+        right_strap = [
+            _pt_xy(tr[0] - strap_w_pt, y_top),
+            _pt_xy(tr[0], y_top),
+            _pt_xy(br[0], y_bot),
+            _pt_xy(br[0] - strap_w_pt, y_bot),
+        ]
+        draw.polygon(left_strap, fill=strap_fill)
+        draw.polygon(right_strap, fill=strap_fill)
+
+        # 4. Compute exact 1:1 physical cm artwork dimensions & vertical placement.
+        art_ready: PILImage.Image | None = None
+        if mark is not None and mark.width > 0 and mark.height > 0:
+            art = _strip_mark_backdrop(_trim_mark(mark.convert("RGBA")))
+            if art.width > 0 and art.height > 0 and art.getchannel("A").getextrema()[1] > 0:
+                art_ready = art
+
+        if art_ready is not None:
+            stamp_w_cm, stamp_h_cm, _ = resolve_umbrella_logo_fit(
+                float(art_ready.width),
+                float(art_ready.height),
+                max_width_cm=printable["max_width_cm"],
+                zone_height_cm=printable["zone_height_cm"],
+                ideal_height_cm=ideal_h_cm,
+                mode=str(getattr(job, "logo_fit_mode", None) or "auto"),
+            )
+        else:
+            stamp_w_cm = float(printable["max_width_cm"])
+            stamp_h_cm = ideal_h_cm
+
+        # Match Paula's centering math (e.g. Trek: 10 cm ideal at 5 cm bottom -> center at 10 cm;
+        # a 5 cm logo sits at 7.5 cm bottom clearance; a 3.4 cm logo sits at 8.3 cm).
+        center_from_bottom_cm = ideal_bot_cm + ideal_h_cm / 2.0
+        logo_bottom_cm = max(min_bot_cm, center_from_bottom_cm - stamp_h_cm / 2.0)
+        if logo_bottom_cm + stamp_h_cm > height_cm - 1.5:
+            logo_bottom_cm = max(min_bot_cm, height_cm - 1.5 - stamp_h_cm)
+
+        logo_w_pt = stamp_w_cm * pt_per_cm
+        logo_h_pt = stamp_h_cm * pt_per_cm
+        logo_x0 = cx - logo_w_pt / 2.0
+        logo_x1 = cx + logo_w_pt / 2.0
+        logo_y1 = y_bot - logo_bottom_cm * pt_per_cm
+        logo_y0 = logo_y1 - logo_h_pt
+
+        # 5. Stamp the client logo at EXACT 1:1 physical cm scale (zero distortion).
+        if art_ready is not None:
+            arr_art = np.array(art_ready)
+            a_mask = arr_art[:, :, 3] > 60
+            outline = None
+            if a_mask.any():
+                ink_rgb = arr_art[a_mask, :3].mean(axis=0)
+                ink_lum = 0.2126 * float(ink_rgb[0]) + 0.7152 * float(ink_rgb[1]) + 0.0722 * float(ink_rgb[2])
+                bg_lum = 0.2126 * fabric[0] + 0.7152 * fabric[1] + 0.0722 * fabric[2]
+                if abs(ink_lum - bg_lum) < 42.0:
+                    outline = (255, 255, 255) if ink_lum < 128.0 else (120, 120, 120)
+            target_px_w = max(8, int(round(logo_w_pt * SCALE)))
+            target_px_h = max(8, int(round(logo_h_pt * SCALE)))
+            fitted = self._fit_logo_exact(
+                art_ready, target_px_w, target_px_h, crisp_threshold=128
+            )
+            if outline:
+                fitted = _outline_mark(fitted, outline, max(1, int(round(1.0 * SCALE))), fill=True)
+            # Re-measure exact pasted pixel bounds so arrows align edge-to-edge!
+            paste_x = int(round(cx * SCALE - fitted.width / 2.0))
+            paste_y = int(round(((logo_y0 + logo_y1) * 0.5) * SCALE - fitted.height / 2.0))
+            page.paste(fitted, (paste_x, paste_y), fitted)
+            logo_x0 = paste_x / SCALE
+            logo_x1 = (paste_x + fitted.width) / SCALE
+            logo_y0 = paste_y / SCALE
+            logo_y1 = (paste_y + fitted.height) / SCALE
+            logo_bottom_cm = max(0.0, (y_bot - logo_y1) / pt_per_cm)
+
+        # 6. Draw all four crisp navy factory dimension arrows in Barlow Regular.
+        font_dim = _named_font("Barlow-Regular.ttf", int(32 * SCALE))
+        font_sub = _named_font("Barlow-Regular.ttf", int(24 * SCALE))
+        navy_rgba = NAVY + (255,)
+        sub_rgba = (135, 138, 148, 255)
+
+        # (a) Left vertical arrow: panel visible area height.
+        left_ax = bl[0] - 58.0
+        self._draw_hairline_arrow(draw, left_ax, y_top, left_ax, y_bot, color=navy_rgba)
+        self._paste_rotated_label(
+            page,
+            (left_ax - 62.0, (y_top + y_bot) * 0.5 - 95.0, 52.0, 190.0),
+            self._fmt_panel_cm(height_cm),
+            font_dim,
+            navy_rgba,
+            angle=90.0,
+            wipe=False,
+        )
+        self._paste_rotated_label(
+            page,
+            (left_ax + 10.0, (y_top + y_bot) * 0.5 - 110.0, 40.0, 220.0),
+            "(visible area)",
+            font_sub,
+            sub_rgba,
+            angle=90.0,
+            wipe=False,
+        )
+
+        # (b) Bottom horizontal arrow: panel bottom width.
+        bot_ay = y_bot + 42.0
+        self._draw_hairline_arrow(draw, bl[0], bot_ay, br[0], bot_ay, color=navy_rgba)
+        draw.text(
+            _pt_xy(cx, bot_ay + 36.0),
+            self._fmt_panel_cm(bottom_cm),
+            font=font_dim,
+            fill=navy_rgba,
+            anchor="mm",
+        )
+
+        # (c) Top horizontal arrow: EXACT artwork width aligned to logo_x0..logo_x1!
+        top_ay = y_top - 48.0
+        self._draw_hairline_arrow(draw, logo_x0, top_ay, logo_x1, top_ay, color=navy_rgba)
+        draw.text(
+            _pt_xy(cx, top_ay - 30.0),
+            self._fmt_cm(stamp_w_cm),
+            font=font_dim,
+            fill=navy_rgba,
+            anchor="mm",
+        )
+        draw.text(
+            _pt_xy(cx, top_ay + 24.0),
+            "(artwork width)",
+            font=font_sub,
+            fill=sub_rgba,
+            anchor="mm",
+        )
+
+        # (d) Right stacked vertical arrows: EXACT artwork height (logo_y0..logo_y1)
+        #     and EXACT bottom clearance (logo_y1..y_bot).
+        right_ax = br[0] + 62.0
+        self._draw_hairline_arrow(draw, right_ax, logo_y0, right_ax, logo_y1, color=navy_rgba)
+        self._draw_hairline_arrow(draw, right_ax, logo_y1, right_ax, y_bot, color=navy_rgba)
+
+        # Subtle horizontal tick mark where the two right arrows meet (logo bottom).
+        draw.line(
+            [_pt_xy(right_ax - 8.0, logo_y1), _pt_xy(right_ax + 8.0, logo_y1)],
+            fill=navy_rgba,
+            width=max(2, int(round(1.5 * SCALE))),
+        )
+
+        # Label upper arrow (artwork height): keep clear of sloped edge & lower label.
+        upper_mid_y = (logo_y0 + logo_y1) * 0.5
+        lower_mid_y = (logo_y1 + y_bot) * 0.5
+        # Ensure minimum vertical separation between rotated labels when logo is thin.
+        if lower_mid_y - upper_mid_y < 145.0:
+            upper_label_y = min(upper_mid_y, logo_y1 - 80.0)
+        else:
+            upper_label_y = upper_mid_y
+
+        self._paste_rotated_label(
+            page,
+            (right_ax - 58.0, upper_label_y - 80.0, 48.0, 160.0),
+            self._fmt_cm(stamp_h_cm),
+            font_dim,
+            navy_rgba,
+            angle=90.0,
+            wipe=False,
+        )
+        self._paste_rotated_label(
+            page,
+            (right_ax + 12.0, upper_label_y - 115.0, 40.0, 230.0),
+            "(artwork height)",
+            font_sub,
+            sub_rgba,
+            angle=90.0,
+            wipe=False,
+        )
+        self._paste_rotated_label(
+            page,
+            (right_ax - 58.0, lower_mid_y - 80.0, 48.0, 160.0),
+            self._fmt_cm(logo_bottom_cm),
+            font_dim,
+            navy_rgba,
+            angle=90.0,
+            wipe=False,
+        )
+
+        # Subtle printable-limits reference note under the swatches (never contradicts arrows).
+        font_note = _named_font("Barlow-Regular.ttf", int(21 * SCALE))
+        note = (
+            f"Printable max: {self._fmt_cm(printable['max_width_cm']).replace(' cm', '')} x "
+            f"{self._fmt_cm(printable['zone_height_cm'])} "
+            f"(ideal height {self._fmt_cm(ideal_h_cm)})"
+        )
+        draw.text(_pt_xy(59.0, 1952.0), note, font=font_note, fill=sub_rgba, anchor="lm")
 
     def _paste_rotated_label(
         self,

@@ -731,15 +731,18 @@
       "panel": {
         "shape": "trapezoid",
         "height_cm": 26.5,
-        "top_cm": 21.6,
+        "top_cm": 27.5,
         "bottom_cm": 43.5,
         "artwork_width_cm": 24.2,
-        "artwork_height_cm": 14.6,
+        "artwork_height_cm": 14.0,
         "logo_height_cm": 14.0,
-        "logo_bottom_offset_cm": 3.6,
+        "logo_bottom_offset_cm": 5.6,
         "ideal_height_cm": 14.0,
+        "ideal_bottom_margin_cm": 5.6,
         "printable_top_margin_cm": 6.8,
-        "printable_bottom_margin_cm": 3.6
+        "printable_bottom_margin_cm": 5.6,
+        "has_elastic_straps": true,
+        "has_reflective_trim": true
       },
       "sleeve": {
         "logo_height_cm": 11.0,
@@ -978,15 +981,18 @@
       "panel": {
         "shape": "trapezoid",
         "height_cm": 20.5,
-        "top_cm": 18.6,
+        "top_cm": 29.5,
         "bottom_cm": 42.0,
         "artwork_width_cm": 22.8,
-        "artwork_height_cm": 11.8,
+        "artwork_height_cm": 11.0,
         "logo_height_cm": 10.0,
-        "logo_bottom_offset_cm": 3.4,
+        "logo_bottom_offset_cm": 5.0,
         "ideal_height_cm": 10.0,
-        "printable_top_margin_cm": 5.6,
-        "printable_bottom_margin_cm": 3.4
+        "ideal_bottom_margin_cm": 5.0,
+        "printable_top_margin_cm": 5.0,
+        "printable_bottom_margin_cm": 4.4,
+        "has_elastic_straps": true,
+        "has_reflective_trim": true
       },
       "sleeve": {
         "logo_height_cm": 9.0,
@@ -1053,15 +1059,18 @@
       "panel": {
         "shape": "trapezoid",
         "height_cm": 20.0,
-        "top_cm": 18.6,
+        "top_cm": 24.5,
         "bottom_cm": 37.0,
-        "artwork_width_cm": 19.5,
+        "artwork_width_cm": 19.6,
         "artwork_height_cm": 10.5,
         "logo_height_cm": 10.0,
         "logo_bottom_offset_cm": 4.5,
         "ideal_height_cm": 10.0,
-        "printable_top_margin_cm": 5.5,
-        "printable_bottom_margin_cm": 4.5
+        "ideal_bottom_margin_cm": 4.5,
+        "printable_top_margin_cm": 5.6,
+        "printable_bottom_margin_cm": 4.3,
+        "has_elastic_straps": false,
+        "has_reflective_trim": true
       },
       "sleeve": {
         "logo_height_cm": 8.0,
