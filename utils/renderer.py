@@ -400,6 +400,8 @@ class JobSpec:
     knockout_mode: str = "white"
     # Umbrella Paula sheet: auto | max_width | ideal_height
     logo_fit_mode: str = "auto"
+    # Optional custom sleeve logo + Page 2 Sleeve Design spec sheet (Umbrella only).
+    include_sleeve: bool = False
 
     def resolved_knockout(self) -> str:
         mode = str(self.knockout_mode or "none")
@@ -1870,10 +1872,10 @@ def backpack_logo_fill_rgb(logo_color_name: str | None) -> tuple[int, int, int] 
     - Match uploaded art → ``None`` (keep native SVG / Paula baked ink)
     - Other named inks → catalog RGB
     """
-    from utils.catalog import logo_color_rgb
+    from utils.catalog import is_full_color_logo, logo_color_rgb
 
     token = " ".join(str(logo_color_name or "").lower().replace("-", " ").split())
-    if not token or "match uploaded" in token:
+    if not token or is_full_color_logo(logo_color_name):
         return None
     if "black" in token:
         return LOGO_FILL_BLACK
@@ -2262,12 +2264,12 @@ def hat_logo_fill_rgb(logo_color_name: str | None) -> tuple[int, int, int] | Non
     """Return hat Logo / graphic color fill for uploaded artwork.
 
     - White / Black → catalog RGB
-    - Match uploaded art → ``None`` (keep native SVG colors)
+    - Full Color Print / Match uploaded art → ``None`` (keep native SVG colors)
     """
-    from utils.catalog import logo_color_rgb
+    from utils.catalog import is_full_color_logo, logo_color_rgb
 
     token = " ".join(str(logo_color_name or "").lower().replace("-", " ").split())
-    if not token or "match uploaded" in token:
+    if not token or is_full_color_logo(logo_color_name):
         return None
     return logo_color_rgb(logo_color_name)
 
@@ -2557,12 +2559,12 @@ def poncho_logo_fill_rgb(logo_color_name: str | None) -> tuple[int, int, int] | 
     """Return poncho Logo / graphic color fill for uploaded artwork.
 
     - White / Black → catalog RGB
-    - Match uploaded art → ``None`` (keep native SVG colors)
+    - Full Color Print / Match uploaded art → ``None`` (keep native SVG colors)
     """
-    from utils.catalog import logo_color_rgb
+    from utils.catalog import is_full_color_logo, logo_color_rgb
 
     token = " ".join(str(logo_color_name or "").lower().replace("-", " ").split())
-    if not token or "match uploaded" in token:
+    if not token or is_full_color_logo(logo_color_name):
         return None
     return logo_color_rgb(logo_color_name)
 
@@ -2882,12 +2884,12 @@ def sun_shirt_logo_fill_rgb(logo_color_name: str | None) -> tuple[int, int, int]
     """Return sun shirt Logo / graphic color fill for uploaded artwork.
 
     - White / Black → catalog RGB
-    - Match uploaded art → ``None`` (keep native SVG colors)
+    - Full Color Print / Match uploaded art → ``None`` (keep native SVG colors)
     """
-    from utils.catalog import logo_color_rgb
+    from utils.catalog import is_full_color_logo, logo_color_rgb
 
     token = " ".join(str(logo_color_name or "").lower().replace("-", " ").split())
-    if not token or "match uploaded" in token:
+    if not token or is_full_color_logo(logo_color_name):
         return None
     return logo_color_rgb(logo_color_name)
 

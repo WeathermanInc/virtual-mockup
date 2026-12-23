@@ -44,7 +44,7 @@ LOGO_FIT_OPTIONS = [
 ]
 LOGO_FIT_LABELS = {key: label for key, label in LOGO_FIT_OPTIONS}
 
-STAMP_VERSION = 187
+STAMP_VERSION = 188
 # Widget key namespace — bump to force a blank ticket on existing Cloud sessions.
 FORM_KEY = "blank3"
 FAMILY_OPTIONS = ["Umbrella", "Backpack", "Hat", "Poncho", "Sun Shirt"]
@@ -88,6 +88,7 @@ try:
         fabric_caption,
         fabrics_for_styles,
         hat_placement_labels,
+        is_full_color_logo,
         is_light_fabric,
         logo_color_names,
         logo_knockout_mode,
@@ -173,7 +174,7 @@ def _load_session_logo(*, logo_color_name: str, logo_hex: str):
     logo_bytes, logo_name = _session_logo_payload()
     if logo_bytes is None or logo_name is None:
         return None
-    color_override = None if logo_color_name == "Match uploaded art" else logo_hex
+    color_override = None if is_full_color_logo(logo_color_name) else logo_hex
     return load_artwork(logo_bytes, logo_name, color_override=color_override)
 
 
@@ -340,6 +341,7 @@ def _preview_pages(
     logo_bytes: bytes | None,
     logo_name: str | None,
     logo_fit_mode: str = "auto",
+    include_sleeve: bool = False,
 ) -> list[tuple[str, bytes]]:
     _memory, _logger, exporter = _init(stamp_version)
     job = JobSpec(
@@ -357,13 +359,14 @@ def _preview_pages(
         year=year,
         knockout_white=knockout_white,
         logo_fit_mode=logo_fit_mode,
+        include_sleeve=include_sleeve,
     )
     job.knockout_mode = knockout_mode
     # Same rule as Export: no upload → logo=None (blank slots, never Proper).
     logo = None
     if logo_bytes and logo_name:
         color_override = (
-            None if logo_color_name == "Match uploaded art" else job.logo_hex
+            None if is_full_color_logo(logo_color_name) else job.logo_hex
         )
         try:
             logo = load_artwork(logo_bytes, logo_name, color_override=color_override)
@@ -727,6 +730,7 @@ def _run_app() -> None:
         product_keys = [label_to_key[label] for label in selected_labels]
 
         logo_fit_mode = "auto"
+        include_sleeve = False
         if family == "backpack":
             place_labels = backpack_placement_labels("venture_dry_pack")
             place_options = list(place_labels.values()) or ["Upper center"]
@@ -829,6 +833,15 @@ def _run_app() -> None:
                         "and ideal height for square/tall logos."
                     ),
                 )
+                include_sleeve = st.checkbox(
+                    "Include custom sleeve logo (optional add-on)",
+                    value=False,
+                    key=f"include_sleeve_{FORM_KEY}",
+                    help=(
+                        "Leave unchecked for a blank unbranded sleeve. Check to preview "
+                        "your logo on the sleeve and include a Sleeve Design spec page."
+                    ),
+                )
 
         fabric_options = fabrics_for_styles(product_keys) if product_keys else []
         if fabric_options:
@@ -912,18 +925,7 @@ def _run_app() -> None:
             _clear_preview_cache()
             st.rerun()
 
-        year = st.number_input(
-            "Worksheet year",
-            min_value=2020,
-            max_value=2040,
-            value=date.today().year if customer_mode else None,
-            step=1,
-            format="%d",
-            placeholder="Year",
-            key=f"year_{FORM_KEY}",
-        )
-        if year is not None:
-            year = int(year)
+        year = date.today().year
 
     # Align logo_bytes with the uploader before any early return (clear / empty → None).
     _sync_logo_upload(upload)
@@ -994,6 +996,7 @@ def _run_app() -> None:
         year=int(year),
         knockout_white=resolved_knockout == "white",
         logo_fit_mode=str(logo_fit_mode or "auto"),
+        include_sleeve=bool(include_sleeve) if family == "umbrella" else False,
     )
     job.knockout_mode = resolved_knockout
 
@@ -1011,6 +1014,7 @@ def _run_app() -> None:
             "request_date": request_date,
             "knockout_white": job.knockout_white,
             "logo_fit_mode": job.logo_fit_mode,
+            "include_sleeve": job.include_sleeve,
         }
     )
 
@@ -1057,7 +1061,8 @@ def _run_app() -> None:
         f"{STAMP_VERSION}|{job.client}|{job.family}|{job.panel_config}|{job.panel_count}|"
         f"{','.join(job.product_keys)}|{job.fabric_name}|{job.logo_color_name}|"
         f"{job.request_date}|{job.last_update}|{job.project_owner}|{job.print_order}|"
-        f"{job.year}|{job.knockout_mode}|{job.knockout_white}|{job.logo_fit_mode}|{logo_fp}"
+        f"{job.year}|{job.knockout_mode}|{job.knockout_white}|{job.logo_fit_mode}|"
+        f"{job.include_sleeve}|{logo_fp}"
     )
     prev_fp = st.session_state.get("_job_fingerprint")
     if prev_fp != job_fp:
@@ -1090,6 +1095,7 @@ def _run_app() -> None:
                     logo_bytes,
                     logo_name,
                     job.logo_fit_mode,
+                    job.include_sleeve,
                 )
         except FileNotFoundError as exc:
             st.error(str(exc))
@@ -1238,7 +1244,7 @@ def _run_app() -> None:
         )
     else:
         st.caption(
-            "Catalog: Walk · Golf Essential / 62 / 68 · Trek · Travel · Collapsible · Kids · "
+            "Catalog: Walk · Golf · Trek · Travel · Collapsible · Kids · "
             "Venture Dry Pack · Trek All-Weather Hat · Stride Pullover Poncho. "
             "Artwork bound 21.6 × 10 cm (Walk/Golf). Logos: SVG, AI, CDR, PDF, EPS."
         )

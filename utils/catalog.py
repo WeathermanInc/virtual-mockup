@@ -86,23 +86,22 @@ def style_family(key: str) -> str:
 
 
 def style_labels(family: str | None = None) -> dict[str, str]:
-    """Sidebar product labels — friendly names only (no canopy size / Manual).
+    """Sidebar product labels — clean product names only (no canopy size / opening cue).
 
-    Travel is the sole umbrella that keeps an opening cue (``Automatic``).
+    Styles flagged ``hidden: true`` (e.g. legacy Golf 62 / Golf 68) stay in the
+    catalog for backwards compatibility but are omitted from the sidebar dropdown.
     """
     labels: dict[str, str] = {}
     for key, spec in product_specs().items():
+        if spec.get("hidden"):
+            continue
         if family and style_family(key) != family:
             continue
         if style_family(key) in {"backpack", "hat", "poncho", "sun_shirt"}:
             labels[key] = f"{spec['display_name']} · Style #: {spec.get('style_number')}"
             continue
         name = str(spec.get("display_name") or key)
-        # Marketing: drop canopy inches + Manual/collapsible; Travel alone shows Automatic.
-        if key == "travel":
-            labels[key] = f"{name} · Automatic"
-        else:
-            labels[key] = name
+        labels[key] = name
     return labels
 
 
@@ -164,11 +163,17 @@ def fabric_sheet_label(name: str) -> str:
     return base
 
 
-def logo_sheet_label(name: str) -> str:
-    """Logo/Graphic Colors label — Pantone White/Black C, hat White/Black, or Match art."""
+def is_full_color_logo(name: str | None) -> bool:
+    """True when print ink preserves full native artwork colors (CMYK digital print)."""
     token = " ".join(str(name or "").lower().replace("-", " ").split())
-    if "match uploaded" in token:
-        return "Match uploaded art"
+    return any(k in token for k in ("full color", "match uploaded", "cmyk"))
+
+
+def logo_sheet_label(name: str) -> str:
+    """Logo/Graphic Colors label — Pantone White/Black C, hat White/Black, or Full Color Print."""
+    if is_full_color_logo(name):
+        return "Full Color Print"
+    token = " ".join(str(name or "").lower().replace("-", " ").split())
     if token == "white":
         return "White"
     if token == "black":
@@ -181,6 +186,10 @@ def logo_sheet_label(name: str) -> str:
 
 
 def logo_color_record(name: str) -> dict[str, Any]:
+    if is_full_color_logo(name):
+        for item in load_catalog()["logo_colors"]:
+            if is_full_color_logo(item.get("name")):
+                return dict(item)
     for item in load_catalog()["logo_colors"]:
         if item["name"] == name:
             return dict(item)
@@ -202,11 +211,11 @@ def is_light_logo_color(
     rgb: tuple[int, int, int] | None = None,
 ) -> bool:
     """True when print color is white / near-white (needs a dark Artwork canvas)."""
+    if is_full_color_logo(name):
+        return False
     token = " ".join(str(name or "").lower().replace("-", " ").split())
     if any(k in token for k in ("white", "ivory", "cream", "snow", "frost")):
         return True
-    if "match uploaded" in token:
-        return False
     if rgb is None and name:
         rgb = logo_color_rgb(name)
     if rgb is None:

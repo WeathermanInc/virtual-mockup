@@ -90,7 +90,7 @@
       ]
     },
     {
-      "name": "Match uploaded art",
+      "name": "Full Color Print (Match uploaded art)",
       "rgb": [
         128,
         128,
@@ -745,8 +745,14 @@
         "has_reflective_trim": true
       },
       "sleeve": {
-        "logo_height_cm": 11.0,
+        "logo_height_cm": 14.0,
         "logo_bottom_offset_cm": 9.0,
+        "top_margin_cm": 6.5,
+        "max_length_cm": 14.0,
+        "max_width_cm": 4.2,
+        "sleeve_length_cm": 62.0,
+        "sleeve_width_cm": 7.5,
+        "handle_style": "stick",
         "wm_mark": true,
         "client_logo_on_sleeve": false
       },
@@ -786,9 +792,9 @@
       "notes": "Paula Logo Size and Printing Guidelines printable area."
     },
     "golf_essential": {
-      "display_name": "Golf Essential",
-      "subtitle": "Single Canopy (Manual)",
-      "style_number": "Golf Essential 1",
+      "display_name": "Golf",
+      "subtitle": "Single Canopy · 66\" (Manual)",
+      "style_number": "Golf 66",
       "shopify_type": "Golf",
       "worksheet_layout": "golf",
       "canopy_panels": 8,
@@ -856,6 +862,7 @@
     },
     "golf_62": {
       "display_name": "Golf 62",
+      "hidden": true,
       "subtitle": "Single Canopy (Manual)",
       "style_number": "62 Golf",
       "shopify_type": "Golf",
@@ -911,6 +918,7 @@
     },
     "golf_68": {
       "display_name": "Golf 68",
+      "hidden": true,
       "subtitle": "Single Canopy (Manual)",
       "style_number": "14005",
       "shopify_type": "Golf",
@@ -997,6 +1005,12 @@
       "sleeve": {
         "logo_height_cm": 9.0,
         "logo_bottom_offset_cm": 7.0,
+        "top_margin_cm": 5.5,
+        "max_length_cm": 11.0,
+        "max_width_cm": 4.2,
+        "sleeve_length_cm": 34.0,
+        "sleeve_width_cm": 7.2,
+        "handle_style": "curved",
         "wm_mark": true,
         "client_logo_on_sleeve": true
       },
@@ -1073,8 +1087,14 @@
         "has_reflective_trim": true
       },
       "sleeve": {
-        "logo_height_cm": 8.0,
+        "logo_height_cm": 9.0,
         "logo_bottom_offset_cm": 6.0,
+        "top_margin_cm": 7.2,
+        "max_length_cm": 9.0,
+        "max_width_cm": 4.0,
+        "sleeve_length_cm": 23.0,
+        "sleeve_width_cm": 7.0,
+        "handle_style": "travel",
         "wm_mark": true,
         "client_logo_on_sleeve": true
       },
@@ -1145,8 +1165,14 @@
         "logo_bottom_offset_cm": 8.0
       },
       "sleeve": {
-        "logo_height_cm": 8.0,
+        "logo_height_cm": 9.0,
         "logo_bottom_offset_cm": 6.0,
+        "top_margin_cm": 7.2,
+        "max_length_cm": 9.0,
+        "max_width_cm": 4.0,
+        "sleeve_length_cm": 28.0,
+        "sleeve_width_cm": 7.0,
+        "handle_style": "travel",
         "wm_mark": true,
         "client_logo_on_sleeve": true
       },
@@ -1200,8 +1226,14 @@
         "logo_bottom_offset_cm": 7.0
       },
       "sleeve": {
-        "logo_height_cm": 8.0,
+        "logo_height_cm": 9.0,
         "logo_bottom_offset_cm": 6.0,
+        "top_margin_cm": 6.0,
+        "max_length_cm": 9.0,
+        "max_width_cm": 3.8,
+        "sleeve_length_cm": 42.0,
+        "sleeve_width_cm": 6.8,
+        "handle_style": "stick",
         "wm_mark": true,
         "client_logo_on_sleeve": true
       },
